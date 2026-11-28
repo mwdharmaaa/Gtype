@@ -1,0 +1,114 @@
+(function initDocsFormatter(root) {
+  function buildExecutionPlan(actions) {
+    const pageSetup = { margins: null, pageSize: null, orientation: null };
+    const rest = [];
+    let hasPageSetup = false;
+
+    for (const act of actions) {
+      if (act.type === "setMargins") {
+        pageSetup.margins = { topCm: act.topCm, leftCm: act.leftCm, bottomCm: act.bottomCm, rightCm: act.rightCm };
+        hasPageSetup = true;
+      } else if (act.type === "setPageSize") {
+        pageSetup.pageSize = act.pageSize;
+        hasPageSetup = true;
+      } else if (act.type === "setOrientation") {
+        pageSetup.orientation = act.orientation;
+        hasPageSetup = true;
+      } else {
+        rest.push(act);
+      }
+    }
+
+    return { hasPageSetup, pageSetup, rest };
+  }
+
+  async function runSingleTypographyAction(action) {
+    const typo = root.GTyipeTypographyFormatter;
+    const dom = root.GTyipeDomHelpers;
+    switch (action.type) {
+      case "setFontFamily": return typo.setFontFamily(action);
+      case "setFontSize": return typo.setFontSize(action);
+      case "setAlignment": return typo.setAlignment(action);
+      case "setLineSpacing": return typo.setLineSpacing(action);
+      case "setTextStyle": return typo.setTextStyle(action);
+      case "setHeading": return typo.setHeading(action);
+      case "setIndentation": return typo.setIndentation(action);
+      case "clearFormatting": return typo.clearFormatting(action);
+      case "selectAll": dom.selectAllDocument(); return { success: true };
+      default: return { success: false, error: `Unknown format action: ${action.type}` };
+    }
+  }
+
+  const DocsFormatter = {
+    getCapabilities() {
+      return {
+        presets: Object.keys(root.GTyipeFormatProtocol?.FORMAT_PRESETS || {}),
+        actions: [
+          "setFontFamily", "setFontSize", "setMargins", "setPageSize",
+          "setOrientation", "setAlignment", "setLineSpacing", "setTextStyle",
+          "setHeading", "setIndentation", "clearFormatting", "applyPreset"
+        ]
+      };
+    },
+
+    async applyActions(rawActions, options = {}) {
+      const protocol = root.GTyipeFormatProtocol;
+      const dom = root.GTyipeDomHelpers;
+      const pageSetupFmt = root.GTyipePageSetupFormatter;
+      if (!protocol || !dom || !pageSetupFmt) {
+        return { success: false, appliedCount: 0, failedCount: 1, results: [], error: "Formatter modules not loaded." };
+      }
+
+      const actions = protocol.expandFormatActions(Array.isArray(rawActions) ? rawActions : [rawActions]);
+      if (actions.length === 0) {
+        return { success: false, appliedCount: 0, failedCount: 0, results: [], error: "No valid format actions." };
+      }
+
+      if (options.targetSection && root.CursorNavigator?.moveToSection) {
+        await root.CursorNavigator.moveToSection(options.targetSection);
+        await dom.wait(60);
+      }
+
+      const { hasPageSetup, pageSetup, rest } = buildExecutionPlan(actions);
+      const results = [];
+      let appliedCount = 0;
+      let failedCount = 0;
+
+      if (hasPageSetup) {
+        options.onProgress?.({ step: "pageSetup", label: "Mengatur margin dan ukuran halaman..." });
+        const setupRes = await pageSetupFmt.applyPageSetupBatch(pageSetup);
+        results.push({ type: "pageSetup", ...setupRes });
+        if (setupRes.success) appliedCount++;
+        else failedCount++;
+      }
+
+      let hasDocSelection = false;
+      for (let i = 0; i < rest.length; i++) {
+        const act = rest[i];
+        options.onProgress?.({ step: i + 1, total: rest.length, label: protocol.describeFormatAction(act) });
+        const res = await runSingleTypographyAction(act);
+        results.push({ type: act.type, ...res });
+        if (res.success) appliedCount++;
+        else failedCount++;
+        if (act.scope === "document" || act.type === "selectAll") hasDocSelection = true;
+        await dom.wait(30);
+      }
+
+      if (hasDocSelection && options.keepSelection !== true) {
+        dom.collapseSelectionToEnd();
+      }
+      root.AutoTyper?.focusEditor?.();
+      root.PageLearner?.learnPage?.();
+
+      return {
+        success: appliedCount > 0 && failedCount === 0,
+        partial: appliedCount > 0 && failedCount > 0,
+        appliedCount,
+        failedCount,
+        results
+      };
+    }
+  };
+
+  root.DocsFormatter = DocsFormatter;
+})(typeof globalThis !== "undefined" ? globalThis : this);

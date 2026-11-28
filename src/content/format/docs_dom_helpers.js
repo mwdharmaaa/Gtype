@@ -1,0 +1,163 @@
+(function initDocsDomHelpers(root) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function clickElement(el) {
+    if (!el) return false;
+    if (root.AutoTyper && typeof root.AutoTyper.clickElement === "function") {
+      return root.AutoTyper.clickElement(el);
+    }
+    try {
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: 10, height: 10 };
+      const opts = {
+        bubbles: true,
+        cancelable: true,
+        view: root,
+        clientX: rect.left + Math.max(1, rect.width / 2),
+        clientY: rect.top + Math.max(1, rect.height / 2)
+      };
+      if (typeof PointerEvent !== "undefined") {
+        el.dispatchEvent(new PointerEvent("pointerdown", opts));
+      }
+      el.dispatchEvent(new MouseEvent("mousedown", opts));
+      if (typeof PointerEvent !== "undefined") {
+        el.dispatchEvent(new PointerEvent("pointerup", opts));
+      }
+      el.dispatchEvent(new MouseEvent("mouseup", opts));
+      el.dispatchEvent(new MouseEvent("click", opts));
+      if (typeof el.click === "function") el.click();
+      return true;
+    } catch {
+      try {
+        if (typeof el.click === "function") { el.click(); return true; }
+      } catch {}
+      return false;
+    }
+  }
+
+  function isVisible(el) {
+    if (!el) return false;
+    try {
+      const style = root.getComputedStyle ? root.getComputedStyle(el) : el.style;
+      if (style && (style.display === "none" || style.visibility === "hidden")) return false;
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      return !rect || rect.width > 0 || rect.height > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  function queryFirst(selectors, container = document) {
+    const list = Array.isArray(selectors) ? selectors : [selectors];
+    for (const sel of list) {
+      try {
+        const el = sel.startsWith("#") ? document.getElementById(sel.slice(1)) : container.querySelector(sel);
+        if (el) return el;
+      } catch {}
+    }
+    return null;
+  }
+
+  async function waitForElement(selectors, timeoutMs = 1200, container = document) {
+    const start = Date.now();
+    while (Date.now() - start <= timeoutMs) {
+      const el = queryFirst(selectors, container);
+      if (el && isVisible(el)) return el;
+      await wait(40);
+    }
+    return null;
+  }
+
+  function findMenuItem(patterns, container = document) {
+    const items = container.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='option'], .docs-fontmenu-item");
+    const regexes = (Array.isArray(patterns) ? patterns : [patterns]).map((p) =>
+      p instanceof RegExp ? p : new RegExp(String(p).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
+    );
+    for (const re of regexes) {
+      for (const item of items) {
+        if (!isVisible(item)) continue;
+        const txt = (item.textContent || item.innerText || item.getAttribute("aria-label") || "").trim();
+        if (re.test(txt)) return item;
+      }
+    }
+    return null;
+  }
+
+  async function waitForMenuItem(patterns, timeoutMs = 1200, container = document) {
+    const start = Date.now();
+    while (Date.now() - start <= timeoutMs) {
+      const found = findMenuItem(patterns, container);
+      if (found) return found;
+      await wait(40);
+    }
+    return null;
+  }
+
+  function dispatchEditorShortcut(key, code, keyCode, mods = {}) {
+    const tgt = root.AutoTyper?.getEditorTarget?.() || document.activeElement || document.body;
+    const ifr = root.AutoTyper?.getEditorIframe?.();
+    const targets = [tgt, ifr?.contentDocument?.body, ifr?.contentDocument].filter(Boolean);
+    const payload = {
+      key,
+      code,
+      keyCode,
+      which: keyCode,
+      ctrlKey: Boolean(mods.ctrlKey),
+      shiftKey: Boolean(mods.shiftKey),
+      altKey: Boolean(mods.altKey),
+      metaKey: Boolean(mods.metaKey),
+      bubbles: true,
+      cancelable: true,
+      composed: true
+    };
+    for (const t of targets) {
+      try {
+        t.dispatchEvent(new KeyboardEvent("keydown", payload));
+        t.dispatchEvent(new KeyboardEvent("keyup", payload));
+      } catch {}
+    }
+    return targets.length > 0;
+  }
+
+  function selectAllDocument() {
+    root.AutoTyper?.focusEditor?.();
+    dispatchEditorShortcut("a", "KeyA", 65, { ctrlKey: true });
+    const ifr = root.AutoTyper?.getEditorIframe?.();
+    try { ifr?.contentDocument?.execCommand?.("selectAll", false, null); } catch {}
+  }
+
+  function collapseSelectionToEnd() {
+    dispatchEditorShortcut("End", "End", 35, { ctrlKey: true });
+  }
+
+  function setInputValue(inputEl, val) {
+    if (!inputEl) return false;
+    try {
+      inputEl.focus?.();
+      inputEl.select?.();
+      try {
+        document.execCommand?.("selectAll", false, null);
+        document.execCommand?.("insertText", false, String(val));
+      } catch {}
+      inputEl.value = String(val);
+      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+      inputEl.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  root.GTyipeDomHelpers = {
+    wait,
+    clickElement,
+    isVisible,
+    queryFirst,
+    waitForElement,
+    findMenuItem,
+    waitForMenuItem,
+    dispatchEditorShortcut,
+    selectAllDocument,
+    collapseSelectionToEnd,
+    setInputValue
+  };
+})(typeof globalThis !== "undefined" ? globalThis : this);
