@@ -152,3 +152,86 @@ test("PageLearner caps getComputedStyle scans, avoids innerText reflow, and in_p
     "submitPrompt should use cached getProfile() instead of forcing learnPage() on every chat turn"
   );
 });
+
+test("AutoTyper yields periodically during long typeText, skips redundant focusEditor per paragraph, and skips duplicate menu fallback", async () => {
+  let focusCalls = 0;
+  let insertMenuClicks = 0;
+  const target = {
+    isConnected: true,
+    focus() { focusCalls += 1; },
+    blur() {},
+    dispatchEvent() { return true; }
+  };
+  const selObj = { rangeCount: 1, removeAllRanges() {}, addRange() {} };
+  const ifrDoc = {
+    body: target,
+    execCommand: () => true,
+    getSelection: () => selObj,
+    createRange: () => ({ selectNodeContents() {}, collapse() {} }),
+    querySelector: () => target
+  };
+  const iframe = {
+    contentDocument: ifrDoc,
+    contentWindow: { focus() {} }
+  };
+  const insertMenu = {
+    id: "docs-insert-menu",
+    dispatchEvent() { insertMenuClicks += 1; return true; },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 20, height: 20 })
+  };
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.InputEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.document = {
+    activeElement: target,
+    body: target,
+    execCommand: () => true,
+    getElementById: (id) => (id === "docs-insert-menu" ? insertMenu : (id === "fontSizeInputElement" ? { value: "12", getAttribute: () => "12" } : null)),
+    querySelector: (sel) => (sel.includes("texteventtarget") ? iframe : (sel.includes("docs-insert-menu") ? insertMenu : target)),
+    querySelectorAll: () => []
+  };
+  globalThis.GTyipeDocsUiDriver = {
+    async insertPageBreak() { return { success: false, error: "menu unavailable" }; }
+  };
+
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  let yielded = false;
+  const origSetTimeout = globalThis.setTimeout;
+  let typeYieldCount = 0;
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    if (ms === 0) typeYieldCount += 1;
+    yielded = true;
+    return origSetTimeout(fn, ms, ...args);
+  };
+  try {
+    await globalThis.AutoTyper.typeText("A".repeat(600), target, iframe);
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+  }
+  assert.ok(yielded && typeYieldCount >= 2, `Expected >= 2 cooperative yields for 600-char typeText, got ${typeYieldCount}`);
+
+  focusCalls = 0;
+  await globalThis.AutoTyper.runDraftLoop({
+    paragraphs: ["Paragraf satu.", "Paragraf dua.", "Paragraf tiga.", "Paragraf empat."],
+    currentIndex: 0,
+    inTocBlock: false,
+    hasExistingDocContent: false,
+    cursorOnEmptyTrailingPage: false,
+    lastInsertedWasPageBreak: false,
+    hasContentSinceBreak: false,
+    prevWasDocTitle: false,
+    options: {}
+  });
+  assert.ok(focusCalls <= 1, `Expected focusEditor not to re-focus on every connected paragraph with active selection, got ${focusCalls}`);
+
+  await globalThis.AutoTyper.insertPageBreak(target, iframe);
+  assert.equal(insertMenuClicks, 0, "Must not repeat legacy Insert menu click after GTyipeDocsUiDriver already failed");
+  delete globalThis.GTyipeDocsUiDriver;
+});

@@ -783,8 +783,10 @@
     },
 
     async insertPageBreak(target = null, iframe = null) {
+      let driverAttempted = false;
       // 1. Primary: Gunakan Extester-style Docs UI Driver (menu-path hover/focus/ArrowRight -> omnibox search -> MAIN world)
       if (window.GTyipeDocsUiDriver && typeof window.GTyipeDocsUiDriver.insertPageBreak === "function") {
+        driverAttempted = true;
         try {
           const driverRes = await window.GTyipeDocsUiDriver.insertPageBreak();
           if (driverRes && driverRes.success) {
@@ -795,10 +797,10 @@
         } catch {}
       }
 
-      // 1b. Legacy DOM fallback: menu native Google Docs
+      // 1b. Legacy DOM fallback (hanya jika DocsUiDriver belum tersedia agar tidak mengklik menu dua kali)
       // Wajib single-click agar Closure ToolbarMenuButton tidak ter-toggle buka lalu langsung tertutup lagi.
-      const insertMenu = document.getElementById("docs-insert-menu") ||
-                         document.querySelector("#docs-insert-menu, [aria-label='Insert'], [aria-label='Sisipkan']");
+      const insertMenu = !driverAttempted && (document.getElementById("docs-insert-menu") ||
+                         document.querySelector("#docs-insert-menu, [aria-label='Insert'], [aria-label='Sisipkan']"));
       if (insertMenu) {
         try {
           this.triggerSingleMenuClick(insertMenu);
@@ -991,6 +993,10 @@
           this.insertChar(ch, tgt, ifr);
         } else {
           this.insertCharFast(ch, tgt, ifrDoc);
+        }
+        // Beri napas event loop tiap 200 karakter agar Kix OT reconciler & UI browser tetap responsif
+        if (c > 0 && c % 200 === 0 && c + 1 < chars.length) {
+          await new Promise((r) => setTimeout(r, 0));
         }
       }
       return true;
@@ -1510,9 +1516,10 @@
           return false;
         }
 
-        // Pastikan focusEditor + target valid sebelum tiap alinea agar seleksi iframe tidak pernah lepas
-        this.focusEditor();
-        if (!target || !target.isConnected) {
+        // Re-focus hanya jika target terdetach atau selection iframe kosong agar tidak mereset caret Kix berulang kali
+        const hasEmptyIfrSel = iframe?.contentDocument?.getSelection?.()?.rangeCount === 0;
+        if (!target || !target.isConnected || hasEmptyIfrSel) {
+          this.focusEditor();
           target = this.getEditorTarget();
           iframe = this.getEditorIframe();
         }
