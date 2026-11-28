@@ -103,7 +103,7 @@ STANDAR FORMAT & ARSITEKTUR DOKUMEN AKADEMIK (MUTLAK DIPATUHI):
 3. STRUKTUR FORMAT JUDUL ALAMI (DILARANG KERAS MENGGUNAKAN TAG MESIN):
    - TULIS JUDUL SECARA MURNI DAN ALAMI SEPERTI MAHASISWA & DOSEN MENULIS SKRIPSI:
      * Judul Utama Dokumen: Ditulis langsung di baris pertama dengan HURUF KAPITAL SEMUA (contoh: PENGARUH KUALITAS PELAYANAN TERHADAP KEPUASAN PELANGGAN).
-     * Judul Bab: Ditulis BAB 1 PENDAHULUAN atau BAB I PENDAHULUAN di baris baru dengan HURUF KAPITAL SEMUA.
+     * Judul Bab: WAJIB tulis prefix "BAB <nomor>" dan nama babnya dalam SATU BARIS (contoh: BAB 1 PENDAHULUAN, BAB 2 TINJAUAN PUSTAKA, BAB 3 METODOLOGI PENELITIAN). DILARANG menulis hanya "PENDAHULUAN" tanpa "BAB 1", dan DILARANG memisahkan "BAB 1" dengan "PENDAHULUAN" ke baris berbeda!
      * Sub-bab: Penomoran desimal resmi dua digit, Title Case (contoh: 1.1 Latar Belakang Masalah, 1.2 Rumusan Masalah).
      * Sub-subbab: Tiga digit desimal, Title Case (contoh: 1.1.1 Identifikasi Isu Strategis).
    - DILARANG KERAS mengeluarkan tag mesin seperti [JUDUL_1], [JUDUL_2], [JUDUL_DOKUMEN], atau simbol Markdown (#, ##, ###).

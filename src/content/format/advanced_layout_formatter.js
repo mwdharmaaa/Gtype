@@ -24,7 +24,7 @@
     if (!fmtMenu) return { success: false, error: "Format menu not found." };
     h.clickElement(fmtMenu);
 
-    const alignIndent = await h.waitForMenuItem([/align\s*(?:&|and|dan)\s*indent/i, /perataan\s*(?:&|dan)\s*inden/i], 900);
+    const alignIndent = await h.waitForMenuItem([/align\s*(?:&|and|dan)\s*indent/i, /(?:perataan|sejajarkan)\s*(?:&|dan)\s*inden/i], 900);
     if (!alignIndent) return { success: false, error: "Align & indent submenu not found." };
     hoverAndClick(alignIndent);
     await h.wait(60);

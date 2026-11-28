@@ -127,11 +127,11 @@
       h.dispatchEditorShortcut("Enter", "Enter", 13, { ctrlKey: true });
       return { success: true };
     }
-    const opened = await openInsertSubmenu([/^break$/i, /^batas$/i, /\bbreak\b/i]);
+    const opened = await openInsertSubmenu([/^break$/i, /^pemisah$/i, /^batas$/i, /\bbreak\b|\bpemisah\b/i]);
     if (!opened) return { success: false, error: "Insert > Break menu not found." };
     const re = breakType === "section_continuous"
       ? [/continuous|berkelanjutan/i]
-      : [/next\s*page|halaman\s*berikutnya/i, /section\s*break/i];
+      : [/next\s*page|halaman\s*berikutnya/i, /section\s*break|pemisah\s*bagian/i];
     const item = await h.waitForMenuItem(re, 900);
     if (!item) return { success: false, error: `Break option "${breakType}" not found.` };
     h.clickElement(item);

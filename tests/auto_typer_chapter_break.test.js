@@ -249,3 +249,62 @@ test("AutoTyper inserts native menu Page Break on continuation even in Google Do
 
   assert.equal(pageBreakClicked, true, "Must click Insert -> Break -> Page break before BAB 2 in Canvas mode");
 });
+
+test("AutoTyper clicks Indonesian Insert -> Pemisah -> Pemisah halaman and merges split BAB II + TINJAUAN PUSTAKA", async () => {
+  const existingPara = {
+    textContent: "Akhir Bab 1 tepat sasaran.",
+    scrollIntoView() {},
+    getBoundingClientRect: () => ({ left: 10, top: 10, right: 200, width: 190, height: 18 }),
+    dispatchEvent() {}
+  };
+  const env = setupAutoTyperEnv([existingPara]);
+  let menu = null;
+  let pemisahHalamanClicked = false;
+  const makeMenuBtn = (text, onClick) => {
+    const ls = {};
+    return {
+      textContent: text,
+      innerText: text,
+      style: { display: "block", visibility: "visible" },
+      getAttribute: () => null,
+      addEventListener(t, fn) { (ls[t] = ls[t] || []).push(fn); },
+      dispatchEvent(evt) { (ls[evt.type] || []).forEach((fn) => fn(evt)); return true; },
+      click() { onClick?.(); (ls.click || []).forEach((fn) => fn({ type: "click" })); },
+      getBoundingClientRect: () => ({ left: 10, top: 10, width: 40, height: 20 })
+    };
+  };
+  const insertMenu = makeMenuBtn("Sisipkan", () => { menu = "insert"; });
+  const pemisahItem = makeMenuBtn("Pemisah", () => { menu = "break_sub"; });
+  const pemisahHalamanItem = makeMenuBtn("Pemisah halaman", () => { pemisahHalamanClicked = true; menu = null; });
+
+  const origGetById = globalThis.document.getElementById;
+  const origQuery = globalThis.document.querySelector;
+  globalThis.document.getElementById = (id) => (id === "docs-insert-menu" ? insertMenu : origGetById(id));
+  globalThis.document.querySelector = (sel) => (sel.includes("docs-insert-menu") ? insertMenu : origQuery(sel));
+  globalThis.document.querySelectorAll = (sel) => {
+    if (sel.includes("kix-paragraphrenderer") || sel.includes("kix-lineview")) return [existingPara];
+    if (sel.includes("menuitem")) {
+      if (menu === "insert") return [pemisahItem];
+      if (menu === "break_sub") return [pemisahHalamanItem];
+      return [];
+    }
+    return [];
+  };
+
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  const splitParas = globalThis.AutoTyper.splitIntoParagraphs("BAB II\nTINJAUAN PUSTAKA\n\n2.1 Kajian Teoretis");
+  assert.equal(splitParas[0], "BAB II TINJAUAN PUSTAKA");
+  const parsedHeading = globalThis.AutoTyper.parseLineHeading(splitParas[0]);
+  assert.equal(parsedHeading.fontSize, 14);
+  assert.equal(Boolean(parsedHeading.isDocTitle), false);
+
+  await globalThis.AutoTyper.typeDraft("BAB II\nTINJAUAN PUSTAKA\n\n2.1 Kajian Teoretis\n\nIsi kajian.", {
+    targetPosition: "end",
+    isContinuation: true
+  });
+
+  assert.equal(pemisahHalamanClicked, true, "Must click Pemisah -> Pemisah halaman in Indonesian Docs");
+});

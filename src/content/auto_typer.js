@@ -763,9 +763,20 @@
       if (insertMenu) {
         try {
           this.clickElement(insertMenu);
+          const isMenuItemVisible = (item) => {
+            try {
+              const st = window.getComputedStyle ? window.getComputedStyle(item) : item.style;
+              if (st && (st.display === "none" || st.visibility === "hidden")) return false;
+              const r = item.getBoundingClientRect ? item.getBoundingClientRect() : null;
+              return !r || r.width > 0 || r.height > 0;
+            } catch {
+              return true;
+            }
+          };
           const findMenuItem = (re) => {
             const items = document.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='option']");
             for (const item of items) {
+              if (!isMenuItemVisible(item)) continue;
               const txt = (item.textContent || item.innerText || item.getAttribute("aria-label") || "").trim();
               if (re.test(txt)) return item;
             }
@@ -781,21 +792,28 @@
             return null;
           };
 
-          const breakMenu = await waitMenu(/^(?:break|batas)\b|\bbreak\b/i, 450);
+          const breakMenu = await waitMenu(/^(?:break|pemisah|batas|jeda)\b|\b(?:break|pemisah)\b/i, 450);
           if (breakMenu) {
             try {
               breakMenu.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true, cancelable: true, view: window }));
               breakMenu.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, cancelable: true, view: window }));
             } catch {}
             this.clickElement(breakMenu);
-            const pageBreakItem = await waitMenu(/page\s*break|batas\s*halaman/i, 450);
+            const pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 450);
             if (pageBreakItem) {
               this.clickElement(pageBreakItem);
-              await new Promise((r) => setTimeout(r, 40));
+              await new Promise((r) => setTimeout(r, 50));
               this.focusEditor();
               return true;
             }
           }
+          // Tutup menu Sisipkan jika item tidak ditemukan agar tidak memblokir toolbar Docs
+          try {
+            const escOpts = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true };
+            insertMenu.dispatchEvent(new KeyboardEvent("keydown", escOpts));
+            document.dispatchEvent(new KeyboardEvent("keydown", escOpts));
+          } catch {}
+          await new Promise((r) => setTimeout(r, 20));
         } catch {}
       }
 
@@ -1110,10 +1128,31 @@
       };
 
       for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
+        let line = lines[i].trim();
         if (!line) {
           flushBody();
           continue;
+        }
+
+        // Gabungkan baris "BAB I" / "BAB II" yang terpisah dari judul bab kapital pada baris berikutnya
+        if (/^BAB\s+(?:[IVXLCDM]+|\d+)\.?$/i.test(line)) {
+          let nextIdx = i + 1;
+          while (nextIdx < lines.length && !lines[nextIdx].trim()) {
+            nextIdx++;
+          }
+          if (nextIdx < lines.length) {
+            const candidate = lines[nextIdx].trim();
+            if (
+              candidate.length > 0 &&
+              candidate.length <= 70 &&
+              /^[A-Z0-9\s,:()\-&\/]+$/.test(candidate) &&
+              !/[a-z]/.test(candidate) &&
+              !/^BAB\s+/i.test(candidate)
+            ) {
+              line = `${line} ${candidate}`;
+              i = nextIdx;
+            }
+          }
         }
 
         const isHeading = this.isHeadingLine(line);
