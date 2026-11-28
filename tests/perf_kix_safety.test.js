@@ -295,3 +295,14 @@ test("DocsDomHelpers.dispatchEditorShortcut fires once without iframe ancestor b
   await scanner.findUiElement("text=NotPresent", 180);
   assert.ok(queryCount <= 4, `Expected throttled polling (<= 4 queries in 180ms), got ${queryCount}`);
 });
+
+test("docs_observer and in_page_agent.css avoid background polling intervals, infinite GPU animations, backdrop blur, and wildcard attr selectors", () => {
+  const css = fs.readFileSync(path.join(__dirname, "../src/content/in_page_agent.css"), "utf8");
+  const obs = fs.readFileSync(path.join(__dirname, "../src/content/docs_observer.js"), "utf8");
+
+  assert.equal(obs.includes("setInterval("), false, "docs_observer.js must not run permanent setInterval DOM scans on Google Docs");
+  assert.equal(/\[class\*=|\[id\*=/.test(obs), false, "docs_observer.js must not use wildcard [class*=] or [id*=] selectors");
+  assert.equal(/\[class\*=|\[id\*=|\[aria-label\*=/.test(css), false, "in_page_agent.css must not use wildcard attribute selectors on Docs DOM");
+  assert.equal(css.includes("backdrop-filter"), false, "in_page_agent.css must not apply expensive full-screen backdrop-filter blur over Docs canvas");
+  assert.equal(/\binfinite\b/.test(css), false, "in_page_agent.css must not run infinite CSS animations over Google Docs");
+});

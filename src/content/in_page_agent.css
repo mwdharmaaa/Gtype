@@ -48,12 +48,6 @@
   height: 18px;
   color: #8ab4f8;
   flex-shrink: 0;
-  animation: gemini-spin-slow 8s linear infinite;
-}
-
-@keyframes gemini-spin-slow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
 }
 
 .gemini-dock-title {
@@ -167,9 +161,7 @@
 .gemini-wide-backdrop {
   position: absolute;
   inset: 0;
-  background-color: rgba(9, 10, 11, 0.7);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: rgba(9, 10, 11, 0.78);
   animation: gemini-fade-in 0.2s ease;
 }
 
@@ -863,13 +855,6 @@
   background-color: #8ab4f8;
   border-radius: 50%;
   display: inline-block;
-  animation: gemini-pulse 1.2s infinite ease-in-out;
-}
-
-@keyframes gemini-pulse {
-  0% { transform: scale(0.85); opacity: 0.6; }
-  50% { transform: scale(1.3); opacity: 1; }
-  100% { transform: scale(0.85); opacity: 0.6; }
 }
 
 .gemini-send-button {
@@ -1090,19 +1075,9 @@
 .docsSpellWizCheckupSurfaceOriginalWord,
 .docsSpellWizCheckupSurfaceSuggestionButtonContainer,
 .docsSpellWizCheckupSurfaceButtonContainer,
-div[class*="docsSpellWiz"],
-div[class*="SpellWiz"],
-div[class*="spellwiz"],
-div[id*="docsSpellWiz"],
-div[id*="SpellWiz"],
-div[id*="av-WBCd"],
 .docs-spell-bubble,
 .docs-spellcheck-bubble,
-.kix-spell-bubble,
-div[aria-label*="Ejaan dan tata bahasa"],
-div[aria-label*="Spelling and grammar"],
-div[aria-label*="Saran ejaan"],
-div[aria-label*="Spelling suggestion"] {
+.kix-spell-bubble {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;

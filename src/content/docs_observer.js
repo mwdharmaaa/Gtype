@@ -99,12 +99,6 @@
         const style = doc.createElement("style");
         style.id = styleId;
         style.textContent = `
-          div[class*="docsSpellWiz"],
-          div[class*="SpellWiz"],
-          div[class*="spellwiz"],
-          div[id*="docsSpellWiz"],
-          div[id*="SpellWiz"],
-          div[id*="av-WBCd"],
           .docsSpellWizCheckupSurface,
           .docsSpellWizCheckupSurfaceHeader,
           .docsSpellWizCheckupSurfaceOriginalWord,
@@ -112,11 +106,7 @@
           .docsSpellWizCheckupSurfaceButtonContainer,
           .docs-spell-bubble,
           .docs-spellcheck-bubble,
-          .kix-spell-bubble,
-          div[aria-label*="Ejaan dan tata bahasa"],
-          div[aria-label*="Spelling and grammar"],
-          div[aria-label*="Saran ejaan"],
-          div[aria-label*="Spelling suggestion"] {
+          .kix-spell-bubble {
             display: none !important;
             visibility: hidden !important;
             opacity: 0 !important;
@@ -147,13 +137,13 @@
         const iframe = document.querySelector(".docs-texteventtarget-iframe");
         if (iframe && iframe.contentDocument) {
           ensureStyle(iframe.contentDocument);
-          if (iframe.contentDocument.body) {
+          if (iframe.contentDocument.body && iframe.contentDocument.body.getAttribute("spellcheck") !== "false") {
             iframe.contentDocument.body.setAttribute("spellcheck", "false");
           }
         }
 
         const elements = document.querySelectorAll(
-          '.docsSpellWizCheckupSurface, [class*="docsSpellWiz"], [class*="SpellWiz"], .docs-spell-bubble, .docs-spellcheck-bubble'
+          ".docsSpellWizCheckupSurface, .docs-spell-bubble, .docs-spellcheck-bubble, .kix-spell-bubble"
         );
 
         for (const el of elements) {
@@ -192,9 +182,9 @@
       });
     } catch {}
 
-    setInterval(() => {
+    setTimeout(() => {
       dismissSpellPopups();
-    }, 2500);
+    }, 800);
   }
 
   initSpellCheckSuppressor();
