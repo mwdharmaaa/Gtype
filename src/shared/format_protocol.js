@@ -76,6 +76,25 @@
       }
       case "clearFormatting":
         return { type: "clearFormatting", scope };
+      case "insertPageNumbers": {
+        const rawPos = String(raw.position || "footer").trim().toLowerCase();
+        const position = (rawPos === "header" || rawPos === "atas") ? "header" : "footer";
+        const defaultAlign = position === "header" ? "right" : "center";
+        const alignment = raw.alignment || raw.align ? resolveAlignAlias(raw.alignment || raw.align) : defaultAlign;
+        const showOnFirstPage = raw.showOnFirstPage !== undefined ? Boolean(raw.showOnFirstPage) : true;
+        const startAt = Math.round(clampNumber(raw.startAt ?? 1, 0, 9999, 1));
+        return { type: "insertPageNumbers", position, alignment, showOnFirstPage, startAt };
+      }
+      case "removePageNumbers": {
+        const rawPos = String(raw.position || "both").trim().toLowerCase();
+        const position = ["header", "footer", "both"].includes(rawPos) ? rawPos : "both";
+        return { type: "removePageNumbers", position };
+      }
+      case "insertBreak": {
+        const rawBreak = String(raw.breakType || raw.kind || "page").trim().toLowerCase();
+        const breakType = ["page", "section_next_page", "section_continuous"].includes(rawBreak) ? rawBreak : "page";
+        return { type: "insertBreak", breakType };
+      }
       case "selectAll":
         return { type: "selectAll" };
       case "applyPreset": {
@@ -152,6 +171,16 @@
       case "setHeading": return `Hierarki Judul: ${action.level === 0 ? "Teks Normal" : `Heading ${action.level}`}`;
       case "setIndentation": return `Indentasi: ${action.mode}`;
       case "clearFormatting": return `Bersihkan Format (${scopeTxt})`;
+      case "insertPageNumbers": {
+        const posLabel = action.position === "header" ? "Header (Atas)" : "Footer (Bawah)";
+        const firstTxt = action.showOnFirstPage ? "tampil hal 1" : "lewati hal 1";
+        return `Nomor Halaman: ${posLabel}, ${action.alignment}, mulai ${action.startAt} (${firstTxt})`;
+      }
+      case "removePageNumbers": return `Hapus Nomor Halaman (${action.position})`;
+      case "insertBreak": {
+        const map = { page: "Page Break", section_next_page: "Section Break (Halaman Berikutnya)", section_continuous: "Section Break (Berkelanjutan)" };
+        return `Sisipkan ${map[action.breakType] || "Break"}`;
+      }
       case "selectAll": return "Pilih Seluruh Dokumen";
       default: return action.type;
     }

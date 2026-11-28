@@ -107,3 +107,30 @@ test("describeFormatAction produces clean human-readable labels without emojis o
   assert.ok(label.includes("3"));
   assert.ok(!label.includes("\u2014"));
 });
+
+test("normalizeFormatAction supports insertPageNumbers, removePageNumbers, and insertBreak", () => {
+  const pn = FormatProtocol.normalizeFormatAction({
+    type: "insertPageNumbers",
+    position: "bawah",
+    alignment: "tengah",
+    showOnFirstPage: false,
+    startAt: 3
+  });
+  assert.equal(pn.type, "insertPageNumbers");
+  assert.equal(pn.position, "footer");
+  assert.equal(pn.alignment, "center");
+  assert.equal(pn.showOnFirstPage, false);
+  assert.equal(pn.startAt, 3);
+
+  const rm = FormatProtocol.normalizeFormatAction({ type: "removePageNumbers", position: "header" });
+  assert.equal(rm.type, "removePageNumbers");
+  assert.equal(rm.position, "header");
+
+  const br = FormatProtocol.normalizeFormatAction({ type: "insertBreak", breakType: "section_next_page" });
+  assert.equal(br.type, "insertBreak");
+  assert.equal(br.breakType, "section_next_page");
+
+  const desc = FormatProtocol.describeFormatAction(pn);
+  assert.ok(desc.includes("Footer"));
+  assert.ok(desc.includes("mulai 3"));
+});
