@@ -1020,8 +1020,8 @@
     statusText.textContent = "Gemini sedang menganalisis dokumen & menyusun jawaban...";
 
     const selected = getSelectedDocText();
-    // Selalu ambil profil dan analisis teks naskah terkini secara real-time
-    const profile = window.PageLearner ? window.PageLearner.learnPage() : activePageProfile;
+    // Ambil profil dokumen terkini lewat cache 30 detik agar tidak memicu scan DOM berat di setiap chat
+    const profile = window.PageLearner ? window.PageLearner.getProfile() : activePageProfile;
     activePageProfile = profile;
     updateLearnedPageProfile(false);
 

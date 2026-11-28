@@ -105,3 +105,50 @@ test("DocsUiDriver clickElement fires single click event on Closure goog-menuite
 
   assert.equal(clickCount, 1, `Expected single click dispatch on goog-menuitem, got ${clickCount}`);
 });
+
+test("PageLearner caps getComputedStyle scans, avoids innerText reflow, and in_page_agent uses cached profile", () => {
+  let computedStyleCalls = 0;
+  let innerTextReads = 0;
+  const makePara = (text) => ({
+    textContent: text,
+    get innerText() {
+      innerTextReads += 1;
+      return text;
+    }
+  });
+  const makeSpan = (text) => ({ textContent: text });
+
+  const manyParas = Array.from({ length: 80 }, (_, i) => makePara(`Paragraf ${i} penelitian ekonomi.`));
+  const manySpans = Array.from({ length: 120 }, () => makeSpan("Times New Roman sample text"));
+
+  globalThis.window = globalThis;
+  globalThis.getComputedStyle = () => {
+    computedStyleCalls += 1;
+    return { fontFamily: "Times New Roman", fontSize: "16px", textAlign: "justify", lineHeight: "24px", textIndent: "0px" };
+  };
+  globalThis.document = {
+    title: "Skripsi - Google Docs",
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: (sel) => {
+      if (sel.includes("kix-paragraphrenderer") && sel.includes("span")) return manySpans;
+      if (sel.includes("kix-paragraphrenderer")) return manyParas;
+      return [];
+    }
+  };
+
+  delete globalThis.PageLearner;
+  delete require.cache[require.resolve("../src/content/page_learner.js")];
+  require("../src/content/page_learner.js");
+
+  globalThis.PageLearner.learnPage();
+  assert.equal(innerTextReads, 0, `extractFullDocument should use textContent instead of innerText to avoid layout reflow, got ${innerTextReads}`);
+  assert.ok(computedStyleCalls <= 80, `Expected bounded getComputedStyle calls (<= 80) across uniform doc, got ${computedStyleCalls}`);
+
+  const inPage = fs.readFileSync(path.join(__dirname, "../src/content/in_page_agent.js"), "utf8");
+  assert.equal(
+    inPage.includes("window.PageLearner.learnPage() : activePageProfile"),
+    false,
+    "submitPrompt should use cached getProfile() instead of forcing learnPage() on every chat turn"
+  );
+});

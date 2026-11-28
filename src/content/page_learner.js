@@ -36,7 +36,7 @@
       const rendererNodes = document.querySelectorAll(".kix-paragraphrenderer");
       if (rendererNodes && rendererNodes.length > 0) {
         for (const node of rendererNodes) {
-          const raw = (node.innerText || node.textContent || "")
+          const raw = (node.textContent || node.innerText || "")
             .replace(/\u00A0/g, " ")
             .replace(/\u200B/g, "")
             .trim();
@@ -51,7 +51,7 @@
         const lineNodes = document.querySelectorAll(".kix-lineview");
         let currentPara = [];
         for (const line of lineNodes) {
-          const raw = (line.innerText || line.textContent || "")
+          const raw = (line.textContent || line.innerText || "")
             .replace(/\u00A0/g, " ")
             .replace(/\u200B/g, "")
             .trim();
@@ -82,7 +82,7 @@
       if (paragraphs.length === 0) {
         const editor = document.querySelector(".kix-appview-editor");
         if (editor) {
-          const raw = (editor.innerText || "")
+          const raw = (editor.textContent || editor.innerText || "")
             .replace(/\u00A0/g, " ")
             .replace(/\u200B/g, "");
           const lines = raw.split(/\n+/).map(p => p.trim()).filter(Boolean);
@@ -215,7 +215,7 @@
               if (primaryFont && !primaryFont.startsWith("docs-")) {
                 fontCounts[primaryFont] = (fontCounts[primaryFont] || 0) + 1;
                 checked++;
-                if (checked >= 20) break;
+                if (checked >= 15) break;
               }
             }
           } catch {}
@@ -287,7 +287,7 @@
                 if (pt >= 8 && pt <= 72) {
                   sizeCounts[pt] = (sizeCounts[pt] || 0) + 1;
                   checked++;
-                  if (checked >= 30) break;
+                  if (checked >= 20) break;
                 }
               }
             }
@@ -408,12 +408,14 @@
 
       // 2. Sample computed textAlign from paragraphs
       const paragraphs = document.querySelectorAll(".kix-paragraphrenderer, .kix-lineview");
+      let checked = 0;
       for (const p of paragraphs) {
         try {
           const align = window.getComputedStyle(p).textAlign;
           if (align === "justify") return "Justify (Rata Kanan-Kiri)";
           if (align === "left" || align === "start") return "Align Left (Rata Kiri)";
         } catch {}
+        if (++checked >= 15) break;
       }
 
       return "Justify (Rata Kanan-Kiri)";
@@ -440,6 +442,7 @@
 
       // 2. Sample computed lineHeight
       const textSpans = document.querySelectorAll(".kix-lineview-text-block span, .kix-paragraphrenderer");
+      let checked = 0;
       for (const span of textSpans) {
         try {
           const style = window.getComputedStyle(span);
@@ -453,6 +456,7 @@
             return "1.0 (Tunggal)";
           }
         } catch {}
+        if (++checked >= 15) break;
       }
 
       return "1.5 spasi";
@@ -461,8 +465,9 @@
     /**
      * Detect paragraph indentation style.
      */
-    detectIndentStyle() {
+    detectIndentStyle(preloadedSample = null) {
       const paragraphs = document.querySelectorAll(".kix-paragraphrenderer, .kix-lineview");
+      let checked = 0;
       for (const p of paragraphs) {
         try {
           const style = window.getComputedStyle(p);
@@ -471,10 +476,11 @@
             return "Alinea Menjorok (First-line indent ~1.25 cm / 5 ketukan)";
           }
         } catch {}
+        if (++checked >= 15) break;
       }
 
       // Fallback check on text content leading tabs/spaces
-      const sample = this.sampleDocumentText(500);
+      const sample = typeof preloadedSample === "string" ? preloadedSample : this.sampleDocumentText(500);
       if (/^\s{4,8}\S/m.test(sample) || /^\t\S/m.test(sample)) {
         return "Alinea Menjorok (First-line indent ~1.25 cm / 5 ketukan)";
       }
@@ -573,7 +579,7 @@
      * Audit komprehensif kesehatan dokumen: Tipografi, PUEBI/Ejaan, dan Kelengkapan Struktur.
      * Berfungsi selayaknya asisten manusia / editor ahli yang memeriksa naskah.
      */
-    auditDocumentHealth(docInfo = null) {
+    auditDocumentHealth(docInfo = null, precomputed = null) {
       const doc = docInfo || this.extractFullDocument(50000);
       const text = doc.fullText || "";
       const lower = text.toLowerCase();
@@ -589,23 +595,25 @@
       );
       const detectedFonts = new Set();
       const detectedSizes = new Set();
+      let checked = 0;
 
       for (const span of textSpans) {
         const t = span.textContent?.trim();
         if (t && t.length > 2 && /[a-zA-Z]/.test(t)) {
           try {
-            const font = window.getComputedStyle(span).fontFamily;
+            const cs = window.getComputedStyle(span);
+            const font = cs.fontFamily;
             if (font) {
               const primary = font.split(",")[0].replace(/['"]/g, "").trim();
               if (primary && !primary.startsWith("docs-")) detectedFonts.add(primary);
             }
-            const fs = window.getComputedStyle(span).fontSize;
+            const fs = cs.fontSize;
             if (fs) {
               const pt = Math.round(parseFloat(fs) * 0.75);
               if (pt >= 8 && pt <= 72) detectedSizes.add(pt);
             }
           } catch {}
-          if (detectedFonts.size >= 5) break;
+          if (++checked >= 20 || detectedFonts.size >= 5) break;
         }
       }
 
@@ -622,7 +630,7 @@
         healthyHighlights.push(`Jenis font konsisten (${fontList[0]}).`);
       }
 
-      const alignment = this.detectAlignment();
+      const alignment = precomputed?.alignment || this.detectAlignment();
       if (!alignment.includes("Justify")) {
         typographyIssues.push({
           type: "alignment",
@@ -635,7 +643,7 @@
         healthyHighlights.push("Format perataan naskah sudah Rata Kanan-Kiri (Justify).");
       }
 
-      const indentStyle = this.detectIndentStyle();
+      const indentStyle = precomputed?.indentStyle || this.detectIndentStyle((text || "").slice(0, 500));
       if (indentStyle.includes("Blok")) {
         typographyIssues.push({
           type: "indentation",
@@ -789,13 +797,13 @@
      * Master function: Learn the page's complete typography, layout, and style profile.
      */
     learnPage() {
+      const docInfo = this.extractFullDocument(50000);
       const fontFamily = this.detectFontFamily();
       const fontSize = this.detectFontSize();
       const { margins, pageSize, isSkripsiMargin } = this.detectMarginsAndPage();
       const alignment = this.detectAlignment();
       const lineSpacing = this.detectLineSpacing();
-      const indentStyle = this.detectIndentStyle();
-      const docInfo = this.extractFullDocument(50000);
+      const indentStyle = this.detectIndentStyle((docInfo.fullText || "").slice(0, 500));
       const { writingStyle, headingPattern, genreTag } = this.detectToneAndStructure(docInfo.fullText);
 
       // Create human-friendly badge summary for UI
@@ -803,7 +811,7 @@
       const cleanSpacing = lineSpacing.split(" ")[0];
       const badgeText = `${fontFamily} ${fontSize} • Spasi ${cleanSpacing} • ${cleanAlign} • ${genreTag}`;
 
-      const docHealth = this.auditDocumentHealth(docInfo);
+      const docHealth = this.auditDocumentHealth(docInfo, { alignment, indentStyle });
       const writingFingerprint = window.GTyipeAntiSlop?.analyzeWritingStyle
         ? window.GTyipeAntiSlop.analyzeWritingStyle(docInfo.paragraphs || [])
         : null;
