@@ -198,10 +198,30 @@
     }
   }
 
+  function partitionDraftFormatActions(rawActions) {
+    const actions = expandFormatActions(Array.isArray(rawActions) ? rawActions : [rawActions]);
+    const preOnlyTypes = new Set(["setMargins", "setPageSize", "setOrientation", "setAlignment"]);
+    const preAndPostTypes = new Set(["setFontFamily", "setLineSpacing"]);
+    const preDraft = [];
+    const postDraft = [];
+    for (const act of actions) {
+      if (preOnlyTypes.has(act.type)) {
+        preDraft.push(act);
+      } else if (preAndPostTypes.has(act.type) && act.scope === "document") {
+        preDraft.push(act);
+        postDraft.push(act);
+      } else {
+        postDraft.push(act);
+      }
+    }
+    return { preDraft, postDraft };
+  }
+
   return {
     FORMAT_PRESETS,
     normalizeFormatAction,
     expandFormatActions,
+    partitionDraftFormatActions,
     parseFormatActionsBlock,
     describeFormatAction
   };

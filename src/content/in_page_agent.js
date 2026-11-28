@@ -668,7 +668,7 @@
   // Autonomous Typing to Google Docs Engine
   // Sesuai TYPING_PROTOCOL.md: 14pt Center Bab, 12pt Justify Body + 1x Tab, No SpellWiz
   // ==========================================================================
-  function startTypingToDocs(textToType, targetPosition = "end") {
+  async function startTypingToDocs(textToType, targetPosition = "end", formatPlan = null) {
     if (!textToType || !textToType.trim()) {
       statusText.textContent = "Tidak ada draf yang dapat dimasukkan.";
       return;
@@ -687,6 +687,15 @@
     dockNav.classList.add("typing");
     dockStatus.textContent = "Menyiapkan posisi & kursor...";
     statusText.textContent = "Memposisikan kursor ke tempat kelanjutan naskah & mengetik...";
+
+    const formatBuckets = (formatPlan?.actions?.length && window.GTyipeFormatProtocol?.partitionDraftFormatActions)
+      ? window.GTyipeFormatProtocol.partitionDraftFormatActions(formatPlan.actions)
+      : { preDraft: [], postDraft: [] };
+
+    if (formatBuckets.preDraft.length > 0 && window.DocsFormatter?.applyActions) {
+      dockStatus.textContent = "Menyiapkan font & tata letak awal...";
+      await window.DocsFormatter.applyActions(formatBuckets.preDraft, { keepSelection: false }).catch(() => {});
+    }
 
     if (dockControlBtn) {
       dockControlBtn.style.display = "inline-flex";
@@ -720,13 +729,18 @@
             statusText.textContent = `Melanjutkan pengetikan ke dokumen (${p.percent}%)...`;
             updatePauseResumeUI(false);
           },
-          onComplete: () => {
+          onComplete: async () => {
+            if (formatBuckets.postDraft.length > 0 && window.DocsFormatter?.applyActions) {
+              dockStatus.textContent = "Menerapkan nomor halaman & format akhir...";
+              statusText.textContent = "Menerapkan font & nomor halaman ke Google Docs...";
+              await window.DocsFormatter.applyActions(formatBuckets.postDraft, { keepSelection: false }).catch(() => {});
+            }
             isTypingInProgress = false;
             dockNav.classList.remove("typing");
             if (dockControlBtn) dockControlBtn.style.display = "none";
             if (windowControlBtn) windowControlBtn.style.display = "none";
             dockStatus.textContent = "Selesai (100%)";
-            statusText.textContent = "Draf berhasil diketik lengkap ke Google Docs.";
+            statusText.textContent = "Draf & format berhasil diterapkan ke Google Docs.";
             updateLearnedPageProfile(true);
             setTimeout(() => {
               dockStatus.textContent = "";
@@ -927,7 +941,7 @@
         <span>Ketik Otomatis ke Docs</span>
       `;
       btnType.onclick = () => {
-        startTypingToDocs(targetDraftContent);
+        startTypingToDocs(targetDraftContent, "end", formatPlan);
       };
 
       // 2. SUB: Salin Teks
@@ -1066,10 +1080,12 @@
         appendMessage("assistant", reply);
 
         const parsed = parseResponseDraft(reply);
-        const hasImperativeFormatIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin|buat|tambah|tambahkan|sisipkan|pasang|hapus|hilangkan|klik|buka|pindah|next\s*page|nomor\s*halaman|halaman)\b/i.test(text);
+        const hasImperativeFormatIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin\w*|buat\w*|tambah\w*|sisipkan|pasang|hapus|hilangkan|klik|buka|pindah|next\s*page|nomor\s*halaman|halaman|font|times\s*new\s*roman|arial|margin|spasi|tabel)\b/i.test(text);
         if (parsed.hasFormatActions && parsed.formatPlan && !parsed.hasDraft && hasImperativeFormatIntent) {
           statusText.textContent = "Menerapkan rekayasa format secara otomatis ke Google Docs...";
           startApplyingFormat(parsed.formatPlan);
+        } else if (parsed.hasFormatActions && parsed.formatPlan && parsed.hasDraft) {
+          statusText.textContent = "Draf & aksi format siap. Klik 'Ketik Otomatis ke Docs' untuk mengetik sekaligus menerapkan format.";
         } else {
           statusText.textContent = "Tanggapan siap. Klik 'Ketik Otomatis ke Docs' atau 'Terapkan Format ke Docs'.";
         }

@@ -272,7 +272,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       card.scrollIntoView({ behavior: "smooth" });
 
       const parsed = parseResponseDraft(responseText);
-      const hasImperativeUiIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin|buat|tambah|tambahkan|sisipkan|pasang|hapus|hilangkan|klik|buka|pindah|next\s*page|nomor\s*halaman|halaman)\b/i.test(cleanPrompt);
+      const hasImperativeUiIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin\w*|buat\w*|tambah\w*|sisipkan|pasang|hapus|hilangkan|klik|buka|pindah|next\s*page|nomor\s*halaman|halaman|font|times\s*new\s*roman|arial|margin|spasi|tabel)\b/i.test(cleanPrompt);
       if (parsed.hasFormatActions && parsed.formatPlan && !parsed.hasDraft && hasImperativeUiIntent) {
         footerStatus.textContent = "Menjalankan aksi UI Google Docs otomatis...";
         const res = await ActionHandlers.applyFormatActions(parsed.formatPlan.actions);

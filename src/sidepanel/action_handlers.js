@@ -98,7 +98,7 @@ export const ActionHandlers = {
     return chrome.tabs.sendMessage(tab.id, { action: "RUN_AUTONOMOUS_UI_GOAL", goal, maxSteps });
   },
 
-  async autoTypeToDocs(text, speedMs = 0, targetSection = null, targetPosition = "end") {
+  async autoTypeToDocs(text, speedMs = 0, targetSection = null, targetPosition = "end", formatActions = []) {
     if (!text) throw new Error("Tidak ada konten untuk diketik.");
     const tab = await this.getActiveTab();
     if (!tab?.id) throw new Error("Tab Google Docs tidak ditemukan.");
@@ -108,7 +108,8 @@ export const ActionHandlers = {
       text,
       speedMs: 0,
       targetSection,
-      targetPosition
+      targetPosition,
+      formatActions
     });
   },
 

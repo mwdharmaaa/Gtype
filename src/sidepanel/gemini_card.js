@@ -263,7 +263,7 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
   card.querySelector(".btn-auto-type").onclick = async () => {
     onStatus("GTyipe sedang memasukkan draf ke dokumen Docs...");
     try {
-      await ActionHandlers.autoTypeToDocs(targetContent, 0);
+      await ActionHandlers.autoTypeToDocs(targetContent, 0, null, "end", formatPlan?.actions || []);
       onStatus("Selesai memasukkan satu draf ke dokumen Docs.");
     } catch (err) {
       onStatus(`Error: ${err.message}`);

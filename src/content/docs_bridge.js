@@ -120,13 +120,21 @@
     }
 
     if (request.action === "AUTO_TYPE_REVISION") {
-      const { text, targetSection, targetPosition = "end" } = request;
+      const { text, targetSection, targetPosition = "end", formatActions = [] } = request;
       if (!text) {
         sendResponse({ success: false, error: "Empty text payload" });
         return false;
       }
 
       async function executeAutoType() {
+        const formatBuckets = (Array.isArray(formatActions) && formatActions.length > 0 && window.GTyipeFormatProtocol?.partitionDraftFormatActions)
+          ? window.GTyipeFormatProtocol.partitionDraftFormatActions(formatActions)
+          : { preDraft: [], postDraft: [] };
+
+        if (formatBuckets.preDraft.length > 0 && window.DocsFormatter?.applyActions) {
+          await window.DocsFormatter.applyActions(formatBuckets.preDraft, { keepSelection: false }).catch(() => {});
+        }
+
         if (targetSection && window.CursorNavigator) {
           await window.CursorNavigator.moveToSection(targetSection);
         } else if (window.CursorNavigator) {
@@ -139,7 +147,10 @@
               targetPosition: targetPosition || "end",
               targetSection,
               isContinuation: true,
-              onComplete: () => {
+              onComplete: async () => {
+                if (formatBuckets.postDraft.length > 0 && window.DocsFormatter?.applyActions) {
+                  await window.DocsFormatter.applyActions(formatBuckets.postDraft, { keepSelection: false }).catch(() => {});
+                }
                 showDocsNotification("Selesai memasukkan satu draf ke dokumen.");
                 resolve({ success: true, completed: true });
               },

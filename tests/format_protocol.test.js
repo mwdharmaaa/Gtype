@@ -189,3 +189,17 @@ test("normalizeFormatAction supports findAndReplace, setIndentationOptions, setL
   assert.equal(tgt.actions.length, 2);
   assert.equal(tgt.actions[0].scope, "selection");
 });
+
+test("partitionDraftFormatActions splits pre-draft setup and post-draft page numbers/font actions", () => {
+  const buckets = FormatProtocol.partitionDraftFormatActions([
+    { type: "setFontFamily", fontFamily: "Times New Roman", scope: "document" },
+    { type: "setMargins", topCm: 4, leftCm: 4, bottomCm: 3, rightCm: 3 },
+    { type: "insertPageNumbers", position: "footer", alignment: "center", startAt: 1 }
+  ]);
+
+  assert.ok(buckets.preDraft.some((a) => a.type === "setFontFamily"));
+  assert.ok(buckets.preDraft.some((a) => a.type === "setMargins"));
+  assert.equal(buckets.preDraft.some((a) => a.type === "insertPageNumbers"), false);
+  assert.ok(buckets.postDraft.some((a) => a.type === "insertPageNumbers"));
+  assert.ok(buckets.postDraft.some((a) => a.type === "setFontFamily"));
+});
