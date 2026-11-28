@@ -359,3 +359,124 @@ test("CursorNavigator and AutoTyper ignore header/footer nodes and exit active h
   assert.equal(headerBarPresent, false, "Body wrapper click should dismiss header/footer active bar before typing");
   assert.ok(typedText.join("").includes("Body text"), "Draft text must still be typed after exiting header/footer");
 });
+
+test("Canvas Wiz mode detects appsKixClientUiWizHeaderFooterSurfaceDescription, sends Escape to editable target, and clicks strictly below header bar", async () => {
+  const wrapperClicks = [];
+  let editableEscapeCount = 0;
+  let parentEscapeCount = 0;
+  let wizHeaderVisible = true;
+  const typedText = [];
+
+  const editableTarget = {
+    isConnected: true,
+    focus() {},
+    blur() {},
+    dispatchEvent(e) {
+      if (e.type === "keydown" && e.key === "Escape") editableEscapeCount += 1;
+      return true;
+    }
+  };
+  const ifrBody = {
+    isConnected: true,
+    focus() {},
+    dispatchEvent() { return true; }
+  };
+  const selObj = {
+    rangeCount: 0,
+    removeAllRanges() { this.rangeCount = 0; },
+    addRange() { this.rangeCount = 1; }
+  };
+  const ifrDoc = {
+    body: ifrBody,
+    activeElement: editableTarget,
+    execCommand(cmd, _ui, val) {
+      if (cmd === "insertText" && val) typedText.push(val);
+      return true;
+    },
+    getSelection: () => selObj,
+    createRange: () => ({ selectNodeContents() {}, collapse() {} }),
+    dispatchEvent() { return true; },
+    querySelector: (sel) => (sel.includes("contenteditable") || sel.includes("textbox") ? editableTarget : null)
+  };
+  const iframe = {
+    contentDocument: ifrDoc,
+    contentWindow: { focus() {}, document: ifrDoc, dispatchEvent() { return true; } }
+  };
+
+  const wizHeaderBar = {
+    id: "avWBGd-12",
+    className: "appsKixClientUiWizHeaderFooterSurfaceDescription",
+    textContent: "Header",
+    style: { display: "block", visibility: "visible" },
+    getBoundingClientRect: () => ({ left: 200, top: 220, width: 503, height: 20, right: 703, bottom: 240 })
+  };
+
+  const pageWrapper = {
+    className: "kix-page-content-wrapper",
+    style: { display: "block", visibility: "visible" },
+    scrollIntoView() {},
+    getBoundingClientRect: () => ({ left: 180, top: 60, width: 816, height: 1056, right: 996, bottom: 1116 }),
+    dispatchEvent(e) {
+      if (e.type === "click") {
+        wrapperClicks.push({ x: e.clientX, y: e.clientY });
+        if (e.clientY > 240) {
+          wizHeaderVisible = false;
+        }
+      }
+      return true;
+    }
+  };
+
+  globalThis.window = globalThis;
+  globalThis.innerWidth = 1366;
+  globalThis.innerHeight = 768;
+  globalThis.getComputedStyle = (el) => el?.style || { display: "block", visibility: "visible", opacity: "1" };
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.InputEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.dispatchEvent = (e) => {
+    if (e.type === "keydown" && e.key === "Escape") parentEscapeCount += 1;
+    return true;
+  };
+  globalThis.PageLearner = { getProfile: () => ({ fullText: "" }) };
+  globalThis.document = {
+    activeElement: editableTarget,
+    body: { isConnected: true, focus() {}, dispatchEvent() { return true; } },
+    execCommand: () => true,
+    getElementById: () => null,
+    elementFromPoint: () => pageWrapper,
+    dispatchEvent(e) {
+      if (e.type === "keydown" && e.key === "Escape") parentEscapeCount += 1;
+      return true;
+    },
+    querySelector(sel) {
+      if (sel.includes("texteventtarget")) return iframe;
+      if (sel.includes("HeaderFooterSurface") && wizHeaderVisible) return wizHeaderBar;
+      if (sel.includes("kix-page-content-wrapper")) return pageWrapper;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel.includes("HeaderFooterSurface") && wizHeaderVisible) return [wizHeaderBar];
+      if (sel.includes("kix-page-content-wrapper")) return [pageWrapper];
+      return [];
+    }
+  };
+
+  delete globalThis.AutoTyper;
+  delete globalThis.CursorNavigator;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  await globalThis.AutoTyper.typeDraft("BAB 1 PENDAHULUAN");
+
+  assert.ok(editableEscapeCount >= 1, `Expected Escape on iframe [contenteditable='true'], got ${editableEscapeCount}`);
+  assert.equal(parentEscapeCount, 0, "Must never bubble Escape onto parent window/document");
+  assert.equal(wizHeaderVisible, false, "Wiz HeaderFooterSurface bar must be dismissed after safe body click below header bar");
+  assert.ok(wrapperClicks.length >= 1, "Expected safe body click below active header bar");
+  for (const pt of wrapperClicks) {
+    assert.ok(pt.y > 240, `Expected body click strictly below Wiz header bar (y > 240), got y=${pt.y}`);
+  }
+  assert.ok(typedText.join("").includes("BAB 1"), "Draft text must be typed after exiting Wiz header");
+});

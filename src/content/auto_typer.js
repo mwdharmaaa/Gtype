@@ -1371,7 +1371,9 @@
       if (!el || typeof el.closest !== "function") return false;
       try {
         return Boolean(
-          el.closest(".kix-page-header, .kix-page-footer, .kix-header-footer, .docs-headerfooter-bar, .kix-header-footer-bar")
+          el.closest(
+            ".kix-page-header, .kix-page-footer, .kix-header-footer, .docs-headerfooter-bar, .kix-header-footer-bar, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface']"
+          )
         );
       } catch {
         return false;
@@ -1858,50 +1860,156 @@
       return true;
     },
 
+    isElementVisible(el) {
+      if (!el) return false;
+      try {
+        const st = window.getComputedStyle ? window.getComputedStyle(el) : el.style;
+        if (st && (st.display === "none" || st.visibility === "hidden" || st.opacity === "0")) {
+          return false;
+        }
+        if (typeof el.getBoundingClientRect === "function") {
+          const rect = el.getBoundingClientRect();
+          if (rect && rect.width <= 0 && rect.height <= 0) return false;
+        }
+      } catch {}
+      return true;
+    },
+
+    findVisibleHeaderFooterBar() {
+      const sel =
+        ".docs-headerfooter-bar, .kix-header-footer-bar, .kix-page-header-active, .kix-page-footer-active, .kix-header-footer-editor, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface']";
+      const list = Array.from(document.querySelectorAll(sel) || []);
+      const firstMatch = document.querySelector(sel);
+      if (firstMatch && !list.includes(firstMatch)) list.push(firstMatch);
+      for (const el of list) {
+        if (this.isElementVisible(el)) return el;
+      }
+      return null;
+    },
+
+    clickBodyOutsideHeaderFooter(activeBarEl, extraYOffset = 0) {
+      const bodyNodes = AutoTyper.queryBodyTextNodes(".kix-paragraphrenderer, .kix-lineview");
+      const pageSel = ".kix-page-content-wrapper, .kix-page, .kix-page-paginated";
+      const pageCandidates = Array.from(document.querySelectorAll(pageSel) || []);
+      const firstPage = document.querySelector(pageSel);
+      if (firstPage && !pageCandidates.includes(firstPage)) pageCandidates.push(firstPage);
+      const visiblePages = pageCandidates.filter((el) => !AutoTyper.isHeaderOrFooterNode(el) && this.isElementVisible(el));
+      const containerTarget = bodyNodes[0]
+        || visiblePages[0]
+        || document.querySelector(".kix-paginateddocumentplugin, .kix-appview-editor");
+      if (!containerTarget || AutoTyper.isHeaderOrFooterNode(containerTarget)) return false;
+
+      try {
+        const rect = containerTarget.getBoundingClientRect?.();
+        let clientX = rect && rect.width > 0 ? rect.left + rect.width * 0.5 : 0;
+        if (typeof window.innerWidth === "number" && window.innerWidth > 0 && rect && rect.width > 0) {
+          const visLeft = Math.max(rect.left + 20, 0);
+          const visRight = Math.min(rect.right - 20, window.innerWidth - 20);
+          if (visRight > visLeft) {
+            clientX = Math.max(visLeft, Math.min(clientX, visRight));
+          }
+        }
+
+        let clientY = rect && rect.height > 0 ? rect.top + rect.height * 0.5 : 0;
+        if (bodyNodes.length === 0 && rect && rect.height > 0) {
+          const barRect = activeBarEl?.getBoundingClientRect?.();
+          if (barRect && barRect.height > 0) {
+            const isFooter = /footer|kaki/i.test(activeBarEl?.textContent || "")
+              || barRect.top > rect.top + rect.height * 0.5;
+            if (isFooter) {
+              const upperBound = Math.max(rect.top + 40, barRect.top - 80 - extraYOffset);
+              clientY = Math.max(rect.top + 140, Math.min(upperBound, rect.top + rect.height * 0.45));
+            } else {
+              const minSafeY = barRect.bottom + 60 + extraYOffset;
+              const desiredY = Math.max(minSafeY, rect.top + rect.height * 0.45);
+              const maxPageY = rect.bottom - 40 > minSafeY ? rect.bottom - 140 : rect.bottom - 20;
+              clientY = Math.max(minSafeY, Math.min(desiredY, Math.max(minSafeY, maxPageY)));
+              if (typeof window.innerHeight === "number" && window.innerHeight > barRect.bottom + 40) {
+                clientY = Math.min(clientY, Math.max(barRect.bottom + 40, window.innerHeight - 60));
+              }
+            }
+          } else if (rect.height > 320) {
+            clientY = rect.top + Math.min(Math.max(150 + extraYOffset, rect.height * 0.35), rect.height - 140);
+          }
+        }
+
+        let clickTarget = containerTarget;
+        if (typeof document.elementFromPoint === "function" && rect && rect.width > 0 && rect.height > 0) {
+          try {
+            const hit = document.elementFromPoint(clientX, clientY);
+            if (
+              hit &&
+              !AutoTyper.isHeaderOrFooterNode(hit) &&
+              !hit.closest?.("#gemini-agent-root, #gtyipe-root")
+            ) {
+              clickTarget = hit;
+            }
+          } catch {}
+        }
+
+        const opts = { bubbles: true, cancelable: true, view: window, clientX, clientY };
+        if (typeof PointerEvent === "function") {
+          clickTarget.dispatchEvent(new PointerEvent("pointerdown", opts));
+        }
+        clickTarget.dispatchEvent(new MouseEvent("mousedown", opts));
+        if (typeof PointerEvent === "function") {
+          clickTarget.dispatchEvent(new PointerEvent("pointerup", opts));
+        }
+        clickTarget.dispatchEvent(new MouseEvent("mouseup", opts));
+        clickTarget.dispatchEvent(new MouseEvent("click", opts));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    dispatchIframeEscape() {
+      const ifr = this.getEditorIframe();
+      const tgt = this.getEditorTarget();
+      // Target [contenteditable='true'] inside iframe (falling back to iframe body), never parent window/document.
+      const escapeTarget = ifr?.contentDocument
+        ? (tgt && tgt !== document.body ? tgt : ifr.contentDocument.body)
+        : (tgt && tgt !== document.body ? tgt : null);
+      if (!escapeTarget || typeof escapeTarget.dispatchEvent !== "function") return false;
+      try {
+        for (const type of ["keydown", "keyup"]) {
+          escapeTarget.dispatchEvent(new KeyboardEvent(type, {
+            key: "Escape",
+            code: "Escape",
+            keyCode: 27,
+            which: 27,
+            bubbles: true,
+            cancelable: true
+          }));
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
     /**
      * Keluar dari mode editing Header/Footer agar pengetikan tidak masuk ke area nomor halaman.
-     * Dispatch Escape hanya ke dalam iframe editor supaya shortcut Esc Split View tidak tertutup.
+     * Mendeteksi Wiz Canvas bar maupun Classic Header/Footer bar dan klik aman di area body.
      */
     async exitHeaderFooterIfActive() {
+      const activeBar = this.findVisibleHeaderFooterBar();
       const headerFooterActive = Boolean(
-        document.querySelector(
-          ".docs-headerfooter-bar, .kix-header-footer-bar, .kix-page-header-active, .kix-page-footer-active, .kix-header-footer-editor"
-        ) ||
+        activeBar ||
         AutoTyper.isHeaderOrFooterNode(document.activeElement) ||
         AutoTyper.isHeaderOrFooterNode(document.querySelector(".kix-cursor"))
       );
       if (!headerFooterActive) return false;
 
-      const ifr = this.getEditorIframe();
-      const tgt = this.getEditorTarget();
-      const escapeTarget = ifr?.contentDocument?.body || (tgt && tgt !== document.body ? tgt : null);
-      if (escapeTarget && typeof escapeTarget.dispatchEvent === "function") {
-        try {
-          for (const type of ["keydown", "keyup"]) {
-            escapeTarget.dispatchEvent(new KeyboardEvent(type, {
-              key: "Escape",
-              code: "Escape",
-              keyCode: 27,
-              which: 27,
-              bubbles: true,
-              cancelable: true
-            }));
-          }
-        } catch {}
-      }
+      this.dispatchIframeEscape();
+      this.clickBodyOutsideHeaderFooter(activeBar, 0);
+      await new Promise((r) => setTimeout(r, 60));
 
-      const bodyTarget = AutoTyper.queryBodyTextNodes(".kix-paragraphrenderer, .kix-lineview")[0]
-        || document.querySelector(".kix-page-content-wrapper, .kix-paginateddocumentplugin, .kix-appview-editor");
-      if (bodyTarget && !AutoTyper.isHeaderOrFooterNode(bodyTarget)) {
-        try {
-          const rect = bodyTarget.getBoundingClientRect?.();
-          const clientX = rect && rect.width > 0 ? rect.left + Math.min(40, rect.width / 2) : 0;
-          const clientY = rect && rect.height > 0 ? rect.top + Math.min(40, rect.height / 2) : 0;
-          const opts = { bubbles: true, cancelable: true, view: window, clientX, clientY };
-          bodyTarget.dispatchEvent(new MouseEvent("mousedown", opts));
-          bodyTarget.dispatchEvent(new MouseEvent("mouseup", opts));
-          bodyTarget.dispatchEvent(new MouseEvent("click", opts));
-        } catch {}
+      const stillOpenBar = this.findVisibleHeaderFooterBar();
+      if (stillOpenBar) {
+        this.dispatchIframeEscape();
+        this.clickBodyOutsideHeaderFooter(stillOpenBar, 40);
+        await new Promise((r) => setTimeout(r, 60));
       }
 
       AutoTyper.focusEditor();
@@ -1918,23 +2026,22 @@
       AutoTyper.focusEditor();
 
       // 1. Coba klik ujung kanan baris/paragraf terakhir di DOM Docs (khusus body dokumen)
+      // Catatan: pada Canvas mode tanpa .kix-paragraphrenderer/.kix-lineview, jangan klik tepi atas .kix-page-content-wrapper (zona Header).
       try {
         const textNodes = AutoTyper.queryBodyTextNodes(
           ".kix-paragraphrenderer, .kix-lineview, .kix-lineview-text-block"
         );
-        const clickTarget = textNodes.length > 0
-          ? textNodes[textNodes.length - 1]
-          : document.querySelector(".kix-page-content-wrapper");
-        if (clickTarget && !AutoTyper.isHeaderOrFooterNode(clickTarget)) {
-          clickTarget.scrollIntoView?.({ behavior: "instant", block: "end" });
-          const rect = clickTarget.getBoundingClientRect?.();
+        if (textNodes.length > 0) {
+          const lastEl = textNodes[textNodes.length - 1];
+          lastEl.scrollIntoView?.({ behavior: "instant", block: "end" });
+          const rect = lastEl.getBoundingClientRect?.();
           if (rect && rect.width > 0) {
-            const clientX = textNodes.length > 0 ? rect.right - 2 : rect.left + Math.min(40, rect.width / 2);
-            const clientY = textNodes.length > 0 ? rect.top + (rect.height / 2) : rect.top + Math.min(40, rect.height / 2);
+            const clientX = rect.right - 2;
+            const clientY = rect.top + (rect.height / 2);
             const mouseOpts = { bubbles: true, cancelable: true, view: window, clientX, clientY };
-            clickTarget.dispatchEvent(new MouseEvent("mousedown", mouseOpts));
-            clickTarget.dispatchEvent(new MouseEvent("mouseup", mouseOpts));
-            clickTarget.dispatchEvent(new MouseEvent("click", mouseOpts));
+            lastEl.dispatchEvent(new MouseEvent("mousedown", mouseOpts));
+            lastEl.dispatchEvent(new MouseEvent("mouseup", mouseOpts));
+            lastEl.dispatchEvent(new MouseEvent("click", mouseOpts));
           }
         }
       } catch {}

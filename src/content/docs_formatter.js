@@ -88,6 +88,10 @@
         return { success: false, appliedCount: 0, failedCount: 0, results: [], error: "No valid format actions." };
       }
 
+      if (root.CursorNavigator?.exitHeaderFooterIfActive) {
+        await root.CursorNavigator.exitHeaderFooterIfActive();
+      }
+
       if (options.targetSection && root.CursorNavigator?.moveToSection) {
         await root.CursorNavigator.moveToSection(options.targetSection);
         await dom.wait(60);
