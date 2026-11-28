@@ -5,7 +5,8 @@ AI assistant modeled after the official Google Workspace **Ask Gemini** & **Help
 ## Key Features
 
 - **Ask Gemini Conversational Side Panel**: Ask questions about your active document, draft new sections, summarize findings, or polish prose.
-- **Autonomous Typing (Protokol: Langsung Selesai Satu Draf)**: Secara resmi mengadopsi protokol *Instant Whole Draft* — draf dokumen dimasukkan dan selesai seketika ke Google Docs dalam sekali eksekusi tanpa jeda lambat per-karakter (lihat [TYPING_PROTOCOL.md](TYPING_PROTOCOL.md)).
+- **Autonomous Typing (Protokol: Langsung Selesai Satu Draf)**: Adopts the *Instant Whole Draft* protocol where document drafts are injected into Google Docs in a single pass (see [TYPING_PROTOCOL.md](TYPING_PROTOCOL.md)).
+- **Live AI Format Engineering (`DocsFormatter`)**: Beyond writing text, GTyipe AI outputs structured `<<<FORMAT_AKSI>>>` action plans to directly modify Google Docs font family, font size, page margins (cm/inches auto-detection), paper size (`A4`, `Letter`, `Legal`, `F4`), orientation (`portrait`, `landscape`), line spacing (`1.0`, `1.15`, `1.5`, `2.0`), paragraph alignment, bold/italic/underline/strikethrough, headings, indentation, clear formatting, and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
 - **In-Page "Help Me Write" Pill (`Alt+G`)**: A floating Gemini sparkle pill on Google Docs that pops up an inline prompt bar to generate drafts at your cursor.
 - **Doc Context Awareness**: Automatically reads the document title and current user selection to tailor answers.
 - **Instant Refine Actions**: Refine any generated response with single-click actions: *Persingkat*, *Perluas*, *Lebih Formal*, *Jadikan Poin*, and *Koreksi PUEBI*.
@@ -19,16 +20,25 @@ docs-paper-copilot/
 ├── background.js              # Background service worker (ES module)
 ├── icons/                     # Extension icons (16px, 48px, 128px)
 ├── src/
+│   ├── shared/
+│   │   ├── format_presets.js       # Academic presets, aliases, and margin parsers
+│   │   └── format_protocol.js      # <<<FORMAT_AKSI>>> parser and action normalizer
 │   ├── content/
-│   │   ├── auto_typer.js      # Streaming typewriter simulation for Google Docs
-│   │   ├── docs_observer.js   # Document metadata & selection reader
-│   │   ├── docs_bridge.js     # Text injection and toast notification bridge
-│   │   ├── in_page_agent.js   # In-page "Help me write" floating modal
-│   │   └── in_page_agent.css  # Google Workspace Material dark styling
+│   │   ├── format/
+│   │   │   ├── docs_dom_helpers.js     # Google Docs DOM/menu/shortcut helpers
+│   │   │   ├── page_setup_formatter.js # Page Setup margins, paper size, orientation
+│   │   │   └── typography_formatter.js # Font family, size, spacing, align, styles
+│   │   ├── docs_formatter.js       # Format action orchestrator (window.DocsFormatter)
+│   │   ├── auto_typer.js           # Instant draft injection and typography engine
+│   │   ├── docs_observer.js        # Document metadata & selection reader
+│   │   ├── docs_bridge.js          # Text/format action bridge and toast notifications
+│   │   ├── in_page_agent.js        # In-page Gemini overlay and format execution
+│   │   └── in_page_agent.css       # Google Workspace Material dark styling
 │   ├── core/
-│   │   ├── ai_client.js       # Google Gemini & OpenAI API integration
-│   │   ├── prompt_templates.js# Gemini system directives and refine prompts
-│   │   └── storage_service.js # Persistent local storage for keys & settings
+│   │   ├── ai_client.js               # Google Gemini & OpenAI API integration
+│   │   ├── format_prompt_directives.js# AI directives for live format engineering
+│   │   ├── prompt_templates.js        # Gemini system directives and refine prompts
+│   │   └── storage_service.js         # Persistent local storage for keys & settings
 │   └── sidepanel/
 │       ├── sidepanel.html     # Ask Gemini side panel interface
 │       ├── sidepanel.css      # Material dark theme stylesheet
