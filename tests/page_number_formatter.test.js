@@ -256,3 +256,121 @@ test("PageNumberFormatter traverses nested Elemen halaman -> Nomor halaman and m
   assert.ok(presetBottomTile._events.includes("nativeClick"), "Must match footer preset tile via aria-label even when textContent is '1 2'");
   assert.equal(footerDoubleClicked, true, "Must focus .kix-page-footer before aligning page number");
 });
+
+test("PageNumberFormatter skips hidden dialogs, selects GM3 Wiz Footer + Dimulai dari, and clicks Terapkan without overwriting body alignment", async () => {
+  const editorTarget = createMockNode("div", { contenteditable: "true" });
+  const insertMenuBtn = createMockNode("div", { id: "docs-insert-menu", role: "menuitem" }, "Sisipkan");
+  const pageNumbersItem = createMockNode("div", { className: "goog-menuitem", role: "menuitem" }, "Nomor halaman");
+  const moreOptionsItem = createMockNode("div", { className: "goog-menuitem", role: "menuitem" }, "Opsi lainnya");
+
+  const hiddenDialog = createMockNode("div", { role: "dialog" }, "Share settings");
+  hiddenDialog.style = { display: "none", visibility: "hidden" };
+  hiddenDialog.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 });
+  hiddenDialog.querySelectorAll = () => [];
+
+  const wizDialog = createMockNode("div", { role: "dialog", "aria-modal": "true" }, "Nomor halaman Posisi Header Footer Tampilkan di halaman pertama Penomoran Dimulai dari Lanjutkan dari bagian sebelumnya Batal Terapkan");
+  const headerRadio = createMockNode("input", { type: "radio", id: "pn-pos-h", "aria-checked": "true" }, "");
+  headerRadio.checked = true;
+  const headerLabel = createMockNode("label", { for: "pn-pos-h" }, "Header");
+  const footerRadio = createMockNode("input", { type: "radio", id: "pn-pos-f", "aria-checked": "false" }, "");
+  footerRadio.checked = false;
+  const footerLabel = createMockNode("label", { for: "pn-pos-f" }, "Footer");
+  const firstPageCb = createMockNode("input", { type: "checkbox", id: "pn-first", "aria-checked": "true" }, "");
+  firstPageCb.checked = true;
+  const firstPageLabel = createMockNode("label", { for: "pn-first" }, "Tampilkan di halaman pertama");
+  const startRadio = createMockNode("input", { type: "radio", id: "pn-start", "aria-checked": "true" }, "");
+  startRadio.checked = true;
+  const startLabel = createMockNode("label", { for: "pn-start" }, "Dimulai dari");
+  const startInput = createMockNode("input", { type: "number", value: "1" }, "");
+  const cancelBtn = createMockNode("button", { type: "button" }, "Batal");
+  const applyBtn = createMockNode("button", { type: "button" }, " \u200B Terapkan \n ");
+
+  wizDialog.querySelectorAll = (sel) => {
+    const out = [];
+    if (sel.includes("radio")) out.push(headerRadio, footerRadio, startRadio);
+    if (sel.includes("label")) out.push(headerLabel, footerLabel, firstPageLabel, startLabel);
+    if (sel.includes("checkbox")) out.push(firstPageCb);
+    if (sel.includes("input")) out.push(startInput);
+    if (sel.includes("button")) out.push(cancelBtn, applyBtn);
+    return out;
+  };
+  wizDialog.querySelector = () => null;
+
+  let activeMenu = null;
+  let dialogOpen = false;
+  let alignCalls = 0;
+
+  insertMenuBtn.addEventListener("click", () => { activeMenu = "insert"; });
+  pageNumbersItem.addEventListener("mouseenter", () => { if (activeMenu === "insert") activeMenu = "pagenum"; });
+  moreOptionsItem.addEventListener("click", () => { dialogOpen = true; activeMenu = null; });
+  footerRadio.addEventListener("click", () => {
+    footerRadio.checked = true;
+    footerRadio.setAttribute("aria-checked", "true");
+    headerRadio.checked = false;
+    headerRadio.setAttribute("aria-checked", "false");
+  });
+  footerLabel.addEventListener("click", () => { footerRadio.click(); });
+  applyBtn.addEventListener("click", () => { dialogOpen = false; });
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(type, opts = {}) { this.type = type; Object.assign(this, opts); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.getComputedStyle = (el) => el?.style || { display: "block", visibility: "visible" };
+  globalThis.document = {
+    activeElement: editorTarget,
+    body: editorTarget,
+    execCommand: () => true,
+    getElementById: (id) => {
+      if (id === "docs-insert-menu") return insertMenuBtn;
+      if (id === "pn-pos-f") return footerRadio;
+      if (id === "pn-pos-h") return headerRadio;
+      if (id === "pn-first") return firstPageCb;
+      if (id === "pn-start") return startRadio;
+      return null;
+    },
+    querySelector: (sel) => {
+      if (sel.includes("docs-insert-menu")) return insertMenuBtn;
+      if (sel.includes("dialog")) return hiddenDialog;
+      if (sel.includes("contenteditable")) return editorTarget;
+      return null;
+    },
+    querySelectorAll: (sel) => {
+      if (sel.includes("dialog")) return dialogOpen ? [hiddenDialog, wizDialog] : [hiddenDialog];
+      if (sel.includes("menuitem")) {
+        if (activeMenu === "insert") return [pageNumbersItem];
+        if (activeMenu === "pagenum") return [moreOptionsItem];
+        return [];
+      }
+      return [];
+    }
+  };
+  globalThis.AutoTyper = {
+    currentAlign: null,
+    getEditorTarget: () => editorTarget,
+    getEditorIframe: () => null,
+    focusEditor: () => {},
+    applyAlignment: () => { alignCalls += 1; return true; }
+  };
+
+  delete globalThis.GTyipeDomHelpers;
+  delete globalThis.GTyipePageNumberFormatter;
+  delete globalThis.DocsFormatter;
+  delete require.cache[require.resolve("../src/content/format/docs_dom_helpers.js")];
+  delete require.cache[require.resolve("../src/content/format/page_number_formatter.js")];
+  delete require.cache[require.resolve("../src/content/docs_formatter.js")];
+  require("../src/content/format/docs_dom_helpers.js");
+  require("../src/content/format/typography_formatter.js");
+  require("../src/content/format/page_number_formatter.js");
+  require("../src/content/docs_formatter.js");
+
+  const res = await globalThis.DocsFormatter.applyActions([
+    { type: "insertPageNumbers", position: "footer", alignment: "center", showOnFirstPage: true, startAt: 1 }
+  ]);
+
+  assert.equal(res.success, true, `Expected Wiz dialog Terapkan to succeed, got: ${JSON.stringify(res)}`);
+  assert.equal(footerRadio.checked, true, "Footer radio must be selected");
+  assert.equal(dialogOpen, false, "Terapkan button must be clicked to close dialog");
+  assert.equal(alignCalls, 0, "Must not overwrite whole essay body alignment when Canvas mode has no open header/footer DOM area");
+});

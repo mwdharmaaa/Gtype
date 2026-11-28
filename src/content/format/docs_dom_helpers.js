@@ -68,13 +68,37 @@
   function isVisible(el) {
     if (!el) return false;
     try {
+      if (el.getAttribute?.("aria-hidden") === "true") return false;
       const style = root.getComputedStyle ? root.getComputedStyle(el) : el.style;
-      if (style && (style.display === "none" || style.visibility === "hidden")) return false;
+      if (style && (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")) return false;
       const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
       return !rect || rect.width > 0 || rect.height > 0;
     } catch {
       return true;
     }
+  }
+
+  function queryAll(selectors, container = document) {
+    const list = Array.isArray(selectors) ? selectors : [selectors];
+    const results = [];
+    for (const sel of list) {
+      try {
+        if (sel.startsWith("#")) {
+          const el = document.getElementById(sel.slice(1));
+          if (el && !results.includes(el)) results.push(el);
+        } else {
+          const nodes = container.querySelectorAll ? Array.from(container.querySelectorAll(sel) || []) : [];
+          if (nodes.length === 0 && container.querySelector) {
+            const single = container.querySelector(sel);
+            if (single) nodes.push(single);
+          }
+          for (const n of nodes) {
+            if (n && !results.includes(n)) results.push(n);
+          }
+        }
+      } catch {}
+    }
+    return results;
   }
 
   function queryFirst(selectors, container = document) {
@@ -88,11 +112,23 @@
     return null;
   }
 
-  async function waitForElement(selectors, timeoutMs = 1200, container = document) {
+  function queryFirstVisible(selectors, container = document, predicate = null) {
+    const list = Array.isArray(selectors) ? selectors : [selectors];
+    for (const sel of list) {
+      const matches = queryAll(sel, container);
+      for (let i = matches.length - 1; i >= 0; i -= 1) {
+        const el = matches[i];
+        if (isVisible(el) && (!predicate || predicate(el))) return el;
+      }
+    }
+    return null;
+  }
+
+  async function waitForElement(selectors, timeoutMs = 1200, container = document, predicate = null) {
     const start = Date.now();
     while (Date.now() - start <= timeoutMs) {
-      const el = queryFirst(selectors, container);
-      if (el && isVisible(el)) return el;
+      const el = queryFirstVisible(selectors, container, predicate);
+      if (el) return el;
       await wait(40);
     }
     return null;
@@ -192,6 +228,7 @@
     clickMenuToggle,
     isVisible,
     queryFirst,
+    queryFirstVisible,
     waitForElement,
     findMenuItem,
     waitForMenuItem,

@@ -44,49 +44,106 @@
     return true;
   }
 
+  function normalizeLabelText(val) {
+    return String(val || "").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  function getControlLabelText(el, dialog) {
+    const parts = [el.textContent, el.getAttribute?.("aria-label")];
+    const labelledBy = el.getAttribute?.("aria-labelledby");
+    if (labelledBy && typeof document.getElementById === "function") {
+      for (const id of labelledBy.split(/\s+/).filter(Boolean)) {
+        const ref = document.getElementById(id);
+        if (ref?.textContent) parts.push(ref.textContent);
+      }
+    }
+    if (el.id) {
+      const labels = Array.from((dialog || document).querySelectorAll?.("label") || []);
+      const assoc = labels.find((l) => l.getAttribute?.("for") === el.id) || null;
+      if (assoc?.textContent) parts.push(assoc.textContent);
+    }
+    const direct = normalizeLabelText(parts.filter(Boolean).join(" "));
+    if (direct) return direct;
+    if (typeof el.closest === "function") {
+      try {
+        const wrap = el.closest("label, [class*='FormField']");
+        if (wrap?.textContent) return normalizeLabelText(wrap.textContent);
+      } catch {}
+    }
+    return "";
+  }
+
   function setCheckboxState(el, targetChecked) {
     if (!el) return;
-    const isChecked = el.getAttribute("aria-checked") === "true" || el.checked === true || el.classList?.contains("goog-checkbox-checked");
+    const isChecked = el.getAttribute?.("aria-checked") === "true" || el.checked === true || el.classList?.contains?.("goog-checkbox-checked");
     if (Boolean(isChecked) !== Boolean(targetChecked)) {
       dom().clickElement(el);
     }
   }
 
+  function isPageNumbersDialog(el) {
+    if (el.classList?.contains?.("docs-pagenumbers-dialog")) return true;
+    const txt = normalizeLabelText(el.textContent);
+    return /page\s*numbers?|nomor\s*halaman|show\s*on\s*first\s*page|tampilkan\s*di\s*halaman\s*pertama|start\s*at|dimulai\s*dari|mulai\s*dari/i.test(txt);
+  }
+
+  async function waitForPageNumbersDialog(h, timeoutMs = 1500) {
+    const dialogSelectors = [".docs-pagenumbers-dialog", "[role='dialog']", "[aria-modal='true']", "[class*='WizDialog']"];
+    const matched = await h.waitForElement(dialogSelectors, timeoutMs, document, isPageNumbersDialog);
+    return matched || h.queryFirstVisible([".docs-pagenumbers-dialog", "[role='dialog']", "[aria-modal='true']"]);
+  }
+
   async function configurePageNumbersDialog(dialog, { position, showOnFirstPage, startAt }) {
     const h = dom();
     const posRe = position === "header" ? /\bheader\b|\batas\b/i : /\bfooter\b|\bbawah\b/i;
-    const radios = dialog.querySelectorAll("[role='radio'], input[type='radio'], [role='option'], label");
-    for (const r of radios) {
-      const txt = [r.textContent, r.getAttribute?.("aria-label")].filter(Boolean).join(" ");
-      if (posRe.test(txt)) { h.clickElement(r); break; }
+    const radioControls = Array.from(dialog.querySelectorAll("[role='radio'], input[type='radio']") || []);
+    const fallbackLabels = Array.from(dialog.querySelectorAll("[role='option'], label") || []);
+    const posTarget = radioControls.find((r) => posRe.test(getControlLabelText(r, dialog)))
+      || fallbackLabels.find((l) => {
+        const txt = getControlLabelText(l, dialog);
+        return txt.length <= 45 && posRe.test(txt);
+      });
+    if (posTarget) {
+      h.clickElement(posTarget);
     }
 
-    const firstCb = Array.from(dialog.querySelectorAll("[role='checkbox'], input[type='checkbox']")).find((cb) => {
-      const txt = [cb.textContent, cb.getAttribute?.("aria-label")].filter(Boolean).join(" ");
-      return /first\s*page|halaman\s*pertama/i.test(txt) || cb;
-    }) || dialog.querySelector("[role='checkbox'], input[type='checkbox']");
+    const checkboxes = Array.from(dialog.querySelectorAll("[role='checkbox'], input[type='checkbox']") || []);
+    const firstCb = checkboxes.find((cb) => /first\s*page|halaman\s*pertama/i.test(getControlLabelText(cb, dialog)))
+      || checkboxes[0]
+      || null;
     setCheckboxState(firstCb, showOnFirstPage);
 
-    const startRadio = Array.from(radios).find((r) => /start\s*at|mulai\s*dari/i.test([r.textContent, r.getAttribute?.("aria-label")].join(" ")));
-    if (startRadio) h.clickElement(startRadio);
+    const startRadio = [...radioControls, ...fallbackLabels].find((r) =>
+      /(?:start\s*at|(?:di)?mulai\s*dari)/i.test(getControlLabelText(r, dialog))
+    );
+    if (startRadio && startRadio.getAttribute?.("aria-checked") !== "true" && startRadio.checked !== true) {
+      h.clickElement(startRadio);
+    }
 
-    const startInput = Array.from(dialog.querySelectorAll("input[type='text'], input[type='number'], input:not([type])"))
+    const startInput = Array.from(dialog.querySelectorAll("input[type='text'], input[type='number'], input:not([type])") || [])
       .find((inp) => inp.type !== "radio" && inp.type !== "checkbox");
-    if (startInput) h.setInputValue(startInput, startAt);
+    if (startInput && startAt !== undefined && startAt !== null) {
+      h.setInputValue(startInput, startAt);
+    }
 
     await h.wait(40);
-    const applyBtn = h.queryFirst(["[name='ok']", ".goog-buttonset-default"], dialog) ||
-      Array.from(dialog.querySelectorAll("button, [role='button']")).find((b) => /^(?:apply|terapkan|ok|oke)$/i.test((b.textContent || "").trim()));
+    const applyBtn = Array.from(dialog.querySelectorAll("button, [role='button']") || []).find((b) =>
+      h.isVisible(b) && (
+        /^(?:apply|terapkan|ok|oke)$/i.test(normalizeLabelText(b.textContent)) ||
+        /^(?:apply|terapkan|ok|oke)$/i.test(normalizeLabelText(b.getAttribute?.("aria-label")))
+      )
+    ) || h.queryFirstVisible(["[name='ok']", ".goog-buttonset-default", "button[type='submit']"], dialog);
     if (!applyBtn) return false;
     h.clickElement(applyBtn);
-    await h.wait(100);
+    await h.wait(120);
     return true;
   }
 
   async function alignAndExitHeaderFooter(alignment, position = "footer") {
     const h = dom();
-    if (alignment && root.GTyipeTypographyFormatter) {
-      const area = h.queryFirst(position === "header" ? ".kix-page-header" : ".kix-page-footer");
+    const area = h.queryFirst(position === "header" ? ".kix-page-header" : ".kix-page-footer");
+    const activeBar = root.CursorNavigator?.findVisibleHeaderFooterBar?.();
+    if (alignment && root.GTyipeTypographyFormatter && (area || activeBar)) {
       if (area) {
         area.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, view: root }));
         await h.wait(40);
@@ -96,11 +153,13 @@
       await h.wait(40);
     }
     root.AutoTyper?.focusEditor?.();
-    h.dispatchEditorShortcut("Escape", "Escape", 27);
-    await h.wait(40);
+    if (area || activeBar) {
+      h.dispatchEditorShortcut("Escape", "Escape", 27);
+      await h.wait(40);
+    }
     if (root.CursorNavigator?.exitHeaderFooterIfActive) {
       await root.CursorNavigator.exitHeaderFooterIfActive();
-    } else {
+    } else if (area) {
       const wrapper = h.queryFirst(".kix-page-content-wrapper");
       if (wrapper && !root.AutoTyper?.isHeaderOrFooterNode?.(wrapper)) {
         wrapper.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: root }));
@@ -137,7 +196,7 @@
         searchRes = await tryMainWorldMenuSearch(query);
       }
       if (searchRes?.success) {
-        const dialog = await h.waitForElement([".docs-pagenumbers-dialog", "[role='dialog']"], 1000);
+        const dialog = await waitForPageNumbersDialog(h, 1200);
         if (dialog) {
           const ok = await configurePageNumbersDialog(dialog, { position, showOnFirstPage, startAt });
           if (!ok) return { success: false, error: "Apply button not found in Page numbers dialog." };
@@ -153,7 +212,7 @@
     const moreOpts = await h.waitForMenuItem([/more\s*options/i, /opsi\s*lainnya/i], 900);
     if (moreOpts) {
       h.clickElement(moreOpts);
-      const dialog = await h.waitForElement([".docs-pagenumbers-dialog", "[role='dialog']"], 1200);
+      const dialog = await waitForPageNumbersDialog(h, 1500);
       if (!dialog) return { success: false, error: "Page numbers dialog did not open." };
       const ok = await configurePageNumbersDialog(dialog, { position, showOnFirstPage, startAt });
       if (!ok) return { success: false, error: "Apply button not found in Page numbers dialog." };
