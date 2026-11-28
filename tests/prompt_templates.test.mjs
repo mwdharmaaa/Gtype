@@ -11,6 +11,7 @@ test("PromptTemplates directives expose live format engineering capability", () 
   assert.ok(discussDirective.includes("<<<FORMAT_AKSI>>>"));
   assert.ok(discussDirective.includes("setMargins"));
   assert.ok(discussDirective.includes("setFontFamily"));
+  assert.ok(discussDirective.includes("insertPageNumbers"));
   assert.ok(discussDirective.includes("applyPreset"));
 
   const writeDirective = PromptTemplates.getSystemDirective("write", null);

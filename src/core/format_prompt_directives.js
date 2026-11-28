@@ -36,6 +36,9 @@ ATURAN PENGGUNAAN BLOK <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>:
 - setHeading: { "type": "setHeading", "level": 0..6, "scope": "current" | "selection" }
 - setIndentation: { "type": "setIndentation", "mode": "increase" | "decrease", "scope": "current" | "selection" }
 - clearFormatting: { "type": "clearFormatting", "scope": "document" | "selection" }
+- insertPageNumbers: { "type": "insertPageNumbers", "position": "footer" | "header", "alignment": "center" | "right" | "left", "showOnFirstPage": true/false, "startAt": 1 }
+- removePageNumbers: { "type": "removePageNumbers", "position": "footer" | "header" | "both" }
+- insertBreak: { "type": "insertBreak", "breakType": "page" | "section_next_page" | "section_continuous" }
 - applyPreset: { "type": "applyPreset", "preset": "skripsi" | "apa_7" | "laporan_formal" | "makalah" }
 
 3. ATURAN PEMISAHAN DENGAN DRAF TEKS:

@@ -382,6 +382,7 @@
               <div class="gemini-quick-chips-row">
                 <button type="button" class="gemini-chip-btn highlight" data-prompt="Jalankan Dokter Dokumen: analisa kesehatan tipografi, PUEBI, dan kelengkapan struktur naskah ini serta berikan solusi perbaikannya">Dokter Dokumen</button>
                 <button type="button" class="gemini-chip-btn highlight" data-prompt="Ubah format dokumen ini menjadi standar skripsi: font Times New Roman 12pt, margin 4-4-3-3 cm, kertas A4, spasi 1.5, rata kanan-kiri">Format Skripsi (4-4-3-3)</button>
+                <button type="button" class="gemini-chip-btn highlight" data-prompt="Tambahkan penomoran halaman menggunakan fitur Google Docs di tengah bawah (footer), mulai dari angka 1, dan tampilkan di semua halaman">Nomor Halaman</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Analisis dokumen ini secara lengkap: judul, jenis font, ukuran, margin, spasi, struktur bab, dan ringkasan isi yang sudah tersedia.">Analisa Dokumen</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Lanjutkan pengetikan naskah dokumen ini langsung dari titik henti terakhir. Tulis alinea selanjutnya secara berkesinambungan dan berbobot tanpa mengulang apa yang sudah ada.">Lanjutkan Naskah</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Tuliskan draf pembuka tentang urgensi topik ini">Draf Pembuka</button>
@@ -1057,7 +1058,7 @@
         appendMessage("assistant", reply);
 
         const parsed = parseResponseDraft(reply);
-        const hasImperativeFormatIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki)\b/i.test(text);
+        const hasImperativeFormatIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin|buat|tambah|tambahkan|sisipkan|pasang|hapus|hilangkan|nomor\s*halaman)\b/i.test(text);
         if (parsed.hasFormatActions && parsed.formatPlan && !parsed.hasDraft && hasImperativeFormatIntent) {
           statusText.textContent = "Menerapkan rekayasa format secara otomatis ke Google Docs...";
           startApplyingFormat(parsed.formatPlan);
