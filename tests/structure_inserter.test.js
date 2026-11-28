@@ -121,3 +121,98 @@ test("StructureInserter inserts native table, native TOC, and header/footer text
   assert.ok(env.typedChunks.includes("BAB I PENDAHULUAN"));
   assert.ok(env.editorTarget._events.includes("keydown:Escape"));
 });
+
+test("StructureInserter clicks exact cols x rows grid in Indonesian Docs and navigates cells with Tab + exits table", async () => {
+  const listeners = {};
+  const makeNode = (tag, attrs = {}, text = "") => ({
+    tagName: tag.toUpperCase(),
+    id: attrs.id || "",
+    className: attrs.className || "",
+    textContent: text,
+    innerText: text,
+    isConnected: true,
+    _attrs: { ...attrs },
+    _events: [],
+    style: { display: "block", visibility: "visible" },
+    classList: { contains: (c) => (attrs.className || "").includes(c) },
+    getAttribute(k) { return this._attrs[k] ?? null; },
+    setAttribute(k, v) { this._attrs[k] = String(v); },
+    addEventListener(t, fn) { (listeners[attrs.key || text || t] = listeners[attrs.key || text || t] || {}); (listeners[attrs.key || text || t][t] = listeners[attrs.key || text || t][t] || []).push(fn); },
+    dispatchEvent(evt) {
+      this._events.push(evt.type + (evt.key ? `:${evt.key}` : ""));
+      const map = listeners[attrs.key || text || evt.type] || {};
+      (map[evt.type] || []).forEach((fn) => fn(evt));
+      return true;
+    },
+    click() {
+      this._events.push("nativeClick");
+      const map = listeners[attrs.key || text || "click"] || {};
+      (map.click || []).forEach((fn) => fn({ type: "click", target: this }));
+    },
+    focus() {},
+    scrollIntoView() {},
+    getBoundingClientRect() { return { left: 10, top: 10, width: 40, height: 20 }; },
+    closest() { return null; }
+  });
+
+  const editorTarget = makeNode("div", { key: "editor", contenteditable: "true" });
+  const insertBtn = makeNode("div", { key: "insert", id: "docs-insert-menu", role: "menuitem", "aria-label": "Sisipkan" }, "Sisipkan");
+  const tabelItem = makeNode("div", { key: "tabel", className: "goog-menuitem", role: "menuitem", "aria-haspopup": "true" }, "Tabel");
+  const cellWrongOrder = makeNode("div", { key: "c23", className: "goog-dimension-picker-cell", "aria-label": "2 x 3" });
+  const cellExactColsRows = makeNode("div", { key: "c32", className: "goog-dimension-picker-cell", "aria-label": "3 x 2" });
+
+  let menuState = null;
+  insertBtn.addEventListener("mousedown", () => { menuState = "insert"; });
+  tabelItem.addEventListener("mouseenter", () => { if (menuState === "insert") menuState = "table_grid"; });
+
+  const typed = [];
+  let tabCount = 0;
+  let exitedDown = false;
+  editorTarget.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") exitedDown = true;
+  });
+
+  globalThis.window = globalThis;
+  globalThis.getComputedStyle = () => ({ display: "block", visibility: "visible" });
+  globalThis.document = {
+    activeElement: editorTarget,
+    body: editorTarget,
+    execCommand: () => true,
+    dispatchEvent: () => true,
+    getElementById: (id) => (id === "docs-insert-menu" ? insertBtn : null),
+    querySelector: (sel) => (sel.includes("docs-insert-menu") ? insertBtn : (sel.includes("contenteditable") ? editorTarget : null)),
+    querySelectorAll: (sel) => {
+      if (sel.includes("dimension-picker")) return menuState === "table_grid" ? [cellWrongOrder, cellExactColsRows] : [];
+      if (sel.includes("goog-menuitem") || sel.includes("[role='menuitem']")) return menuState === "insert" ? [tabelItem] : [];
+      if (sel.includes("#docs-insert-menu")) return [insertBtn];
+      return [];
+    }
+  };
+  globalThis.AutoTyper = {
+    getEditorTarget: () => editorTarget,
+    getEditorIframe: () => null,
+    focusEditor: () => {},
+    typeText: async (t) => { typed.push(t); return true; },
+    insertTab: () => { tabCount += 1; return true; }
+  };
+
+  require("../src/content/ui/docs_ui_scanner.js");
+  require("../src/content/ui/docs_ui_driver.js");
+  require("../src/content/format/docs_dom_helpers.js");
+  require("../src/content/format/structure_inserter.js");
+
+  // 2 rows x 3 cols -> Google Docs aria-label is "3 x 2" (cols x rows)
+  const res = await globalThis.GTyipeStructureInserter.insertTable({
+    rows: 2,
+    cols: 3,
+    headers: ["No", "Nama", "Nilai"],
+    data: [["1", "Budi", "90"]]
+  });
+
+  assert.equal(res.success, true);
+  assert.ok(cellExactColsRows._events.includes("nativeClick"));
+  assert.equal(cellWrongOrder._events.includes("nativeClick"), false);
+  assert.deepEqual(typed, ["No", "Nama", "Nilai", "1", "Budi", "90"]);
+  assert.equal(tabCount, 5);
+  assert.equal(exitedDown, true);
+});

@@ -54,11 +54,15 @@
           scope
         };
       case "insertTable": {
-        const rows = Math.round(clampNumber(raw.rows ?? 3, 1, 20, 3));
-        const cols = Math.round(clampNumber(raw.cols ?? 3, 1, 12, 3));
-        const headers = Array.isArray(raw.headers) ? raw.headers.slice(0, cols).map(String) : undefined;
-        const data = Array.isArray(raw.data) ? raw.data.slice(0, rows).map((r) => (Array.isArray(r) ? r.slice(0, cols).map(String) : [])) : undefined;
-        return { type: "insertTable", rows, cols, headers, data };
+        const headers = Array.isArray(raw.headers) ? raw.headers.slice(0, 12).map(String) : undefined;
+        const rawData = Array.isArray(raw.data) ? raw.data.slice(0, 20) : undefined;
+        const minCols = Math.max(headers?.length || 0, rawData?.[0]?.length || 0, 1);
+        const minRows = (headers?.length ? 1 : 0) + (rawData?.length || 0);
+        const cols = Math.round(clampNumber(Math.max(Number(raw.cols ?? minCols) || 3, minCols), 1, 12, 3));
+        const rows = Math.round(clampNumber(Math.max(Number(raw.rows ?? (minRows || 3)) || 3, minRows || 1), 1, 20, 3));
+        const normHeaders = headers ? headers.slice(0, cols) : undefined;
+        const data = rawData ? rawData.slice(0, rows).map((r) => (Array.isArray(r) ? r.slice(0, cols).map(String) : [])) : undefined;
+        return { type: "insertTable", rows, cols, headers: normHeaders, data };
       }
       case "insertTableOfContents": {
         const rawStyle = String(raw.style || "dotted").trim().toLowerCase();

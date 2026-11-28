@@ -3,6 +3,9 @@
 
   function hoverAndClick(el) {
     if (!el) return false;
+    if (root.GTyipeDocsUiDriver?.hoverElement) {
+      return root.GTyipeDocsUiDriver.hoverElement(el, { openSubmenu: true });
+    }
     try {
       const opts = { bubbles: true, cancelable: true, view: root };
       el.dispatchEvent(new MouseEvent("mouseenter", opts));
@@ -13,14 +16,24 @@
 
   async function openInsertSubmenu(patterns) {
     const h = dom();
+    const driver = root.GTyipeDocsUiDriver;
     const insertMenu = h.queryFirst(["#docs-insert-menu", "[aria-label='Insert']", "[aria-label='Sisipkan']"]);
     if (!insertMenu) return false;
-    h.clickElement(insertMenu);
+    if (driver?.clickElement) driver.clickElement(insertMenu, { singleToggle: true });
+    else h.clickElement(insertMenu);
     const item = await h.waitForMenuItem(patterns, 1000);
     if (!item) return false;
     hoverAndClick(item);
     await h.wait(70);
     return true;
+  }
+
+  function advanceTableCell(h) {
+    if (root.AutoTyper && typeof root.AutoTyper.insertTab === "function") {
+      root.AutoTyper.insertTab();
+    } else {
+      h.dispatchEditorShortcut("Tab", "Tab", 9);
+    }
   }
 
   async function populateTableCells(rows, cols, headers, data) {
@@ -40,37 +53,51 @@
           await root.AutoTyper.typeText(String(val));
         }
         if (!(r === totalRows - 1 && c === cols - 1)) {
-          h.dispatchEditorShortcut("Tab", "Tab", 9);
+          advanceTableCell(h);
         }
       }
     }
+    h.dispatchEditorShortcut("ArrowDown", "ArrowDown", 40);
+  }
+
+  function findDimensionCell(rows, cols) {
+    const cells = Array.from(document.querySelectorAll(".goog-dimension-picker-cell, .goog-dimension-picker-unhighlighted, [role='gridcell']"));
+    const labelOf = (c) => (c.getAttribute?.("aria-label") || c.textContent || "").trim();
+    const colsFirstRe = new RegExp(`(?:^|\\b)${cols}\\s*(?:kolom|col(?:umn)?s?)?\\s*[x\u00d7,by ]+\\s*${rows}(?:\\s*(?:baris|rows?))?(?:$|\\b)`, "i");
+    const rowsFirstRe = new RegExp(`(?:^|\\b)${rows}\\s*[x\u00d7]\\s*${cols}(?:$|\\b)`, "i");
+    return cells.find((c) => colsFirstRe.test(labelOf(c))) || cells.find((c) => rowsFirstRe.test(labelOf(c))) || null;
   }
 
   async function insertTable({ rows = 3, cols = 3, headers, data }) {
     const h = dom();
-    const opened = await openInsertSubmenu([/^table$/i, /^tabel$/i, /\btable\b/i]);
-    if (!opened) return { success: false, error: "Insert > Table menu not found." };
+    const needRows = (Array.isArray(headers) && headers.length > 0 ? 1 : 0) + (Array.isArray(data) ? data.length : 0);
+    const effRows = Math.max(Number(rows) || 3, needRows || 1);
+    const effCols = Math.max(Number(cols) || 3, Array.isArray(headers) ? headers.length : 0, Array.isArray(data?.[0]) ? data[0].length : 0);
 
-    const dimRe = new RegExp(`(?:${rows}\\s*[x\u00d7]\\s*${cols}|${cols}\\s*[x\u00d7]\\s*${rows})`, "i");
-    const cells = document.querySelectorAll(".goog-dimension-picker-cell, .goog-dimension-picker-unhighlighted, [role='gridcell']");
-    let picked = false;
-    for (const cell of cells) {
-      const lbl = (cell.getAttribute?.("aria-label") || cell.textContent || "").trim();
-      if (dimRe.test(lbl)) {
-        h.clickElement(cell);
-        picked = true;
-        break;
+    const opened = await openInsertSubmenu([/^tabel$/i, /^table$/i, /\btabel\b|\btable\b/i]);
+    if (!opened) {
+      if (root.GTyipeDocsUiDriver?.searchMenuAndRun) {
+        const sr = await root.GTyipeDocsUiDriver.searchMenuAndRun(`Tabel ${effCols}x${effRows}`);
+        if (sr?.success) {
+          await h.wait(80);
+          await populateTableCells(effRows, effCols, headers, data);
+          return { success: true, method: "menu_search" };
+        }
       }
+      return { success: false, error: "Insert > Table menu not found." };
     }
 
-    if (!picked) {
-      for (let c = 1; c < cols; c++) h.dispatchEditorShortcut("ArrowRight", "ArrowRight", 39);
-      for (let r = 1; r < rows; r++) h.dispatchEditorShortcut("ArrowDown", "ArrowDown", 40);
+    const cell = findDimensionCell(effRows, effCols);
+    if (cell) {
+      h.clickElement(cell);
+    } else {
+      for (let c = 1; c < effCols; c++) h.dispatchEditorShortcut("ArrowRight", "ArrowRight", 39);
+      for (let r = 1; r < effRows; r++) h.dispatchEditorShortcut("ArrowDown", "ArrowDown", 40);
       h.dispatchEditorShortcut("Enter", "Enter", 13);
     }
 
     await h.wait(80);
-    await populateTableCells(rows, cols, headers, data);
+    await populateTableCells(effRows, effCols, headers, data);
     return { success: true };
   }
 
