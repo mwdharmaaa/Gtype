@@ -630,13 +630,12 @@
      */
     dismissSpellPopup() {
       try {
-        const popups = document.querySelectorAll(
-          '.docsSpellWizCheckupSurface, [class*="docsSpellWiz"], [class*="SpellWiz"], [id*="docsSpellWiz"], .docs-spell-bubble'
-        );
+        const popups = document.querySelectorAll('.docsSpellWizCheckupSurface, [class*="docsSpellWiz"], [class*="SpellWiz"], .docs-spell-bubble');
         for (const p of popups) {
-          const container = p.closest(".docs-bubble, .docs-callout-bubble, div[role='dialog']") || p;
+          const container = p.closest(".docs-bubble, .docs-callout-bubble") || p;
           container.style.display = "none";
-          container.remove();
+          container.style.visibility = "hidden";
+          container.style.pointerEvents = "none";
         }
       } catch {}
     },
@@ -975,6 +974,21 @@
      * secara synchronous murni tanpa per-character setTimeout sehingga seluruh alinea
      * muncul secara instan dalam 1 render frame.
      */
+    insertTextChunk(chunk, tgt, ifrDoc) {
+      if (!tgt || !chunk) return false;
+      try {
+        tgt.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: chunk, bubbles: true, cancelable: true, composed: true }));
+        if (ifrDoc) {
+          try { ifrDoc.execCommand("insertText", false, chunk); } catch {}
+        }
+        tgt.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: chunk, bubbles: true, cancelable: false, composed: true }));
+        return true;
+      } catch (err) {
+        console.warn("[AutoTyper] insertTextChunk failed:", err);
+        return false;
+      }
+    },
+
     async typeText(text, target = null, iframe = null) {
       if (!text || typeof text !== "string") return true;
 
@@ -986,16 +1000,20 @@
         ifr = this.getEditorIframe();
       }
 
-      const len = text.length;
       const ifrDoc = ifr && ifr.contentDocument ? ifr.contentDocument : null;
-      for (let c = 0; c < len; c++) {
+      const parts = text.split(/(\r|\n|\t)/);
+      const CHUNK_SIZE = 64;
+      for (const part of parts) {
         if (this.abortRequested) break;
-        const ch = text[c];
-        if (ch === "\n" || ch === "\r" || ch === "\t") {
-          this.insertChar(ch, tgt, ifr);
+        if (!part) continue;
+        if (part === "\n" || part === "\r" || part === "\t") {
+          this.insertChar(part, tgt, ifr);
           continue;
         }
-        this.insertCharFast(ch, tgt, ifrDoc);
+        for (let offset = 0; offset < part.length; offset += CHUNK_SIZE) {
+          if (this.abortRequested) break;
+          this.insertTextChunk(part.slice(offset, offset + CHUNK_SIZE), tgt, ifrDoc);
+        }
       }
       return true;
     },
@@ -1666,8 +1684,8 @@
           });
         }
 
-        // Yield event loop 0ms setiap 10 alinea agar UI tetap responsif untuk tombol jeda
-        if (i % 10 === 9 && i + 1 < total) {
+        // Yield event loop per 4 alinea agar Google Docs Kix OT & renderer tetap ringan dan stabil
+        if (i % 4 === 3 && i + 1 < total) {
           await new Promise((res) => setTimeout(res, 0));
         }
       }

@@ -35,8 +35,11 @@
     dispatchCoordsEvent(el, root.MouseEvent, "mousedown", cx, cy);
     dispatchCoordsEvent(el, root.PointerEvent, "pointerup", cx, cy);
     dispatchCoordsEvent(el, root.MouseEvent, "mouseup", cx, cy);
-    dispatchCoordsEvent(el, root.MouseEvent, "click", cx, cy);
-    if (!isMenuToggle && typeof el.click === "function") el.click();
+    if (!isMenuToggle && typeof el.click === "function") {
+      el.click();
+    } else {
+      dispatchCoordsEvent(el, root.MouseEvent, "click", cx, cy);
+    }
     return true;
   }
 

@@ -113,14 +113,6 @@
           .docs-spell-bubble,
           .docs-spellcheck-bubble,
           .kix-spell-bubble,
-          .docs-bubble:has([class*="SpellWiz"]),
-          .docs-bubble:has([class*="spell"]),
-          .docs-bubble:has([class*="Spell"]),
-          .docs-callout-bubble:has([class*="SpellWiz"]),
-          .docs-callout-bubble:has([class*="spell"]),
-          div:has(> .docsSpellWizCheckupSurface),
-          div:has(> [class*="SpellWiz"]),
-          div:has(> [class*="docsSpellWiz"]),
           div[aria-label*="Ejaan dan tata bahasa"],
           div[aria-label*="Spelling and grammar"],
           div[aria-label*="Saran ejaan"],
@@ -146,7 +138,11 @@
 
     ensureStyle(document);
 
-    function dismissSpellPopups(root = document) {
+    let lastDismissTs = 0;
+    function dismissSpellPopups() {
+      const now = Date.now();
+      if (now - lastDismissTs < 250) return;
+      lastDismissTs = now;
       try {
         const iframe = document.querySelector(".docs-texteventtarget-iframe");
         if (iframe && iframe.contentDocument) {
@@ -156,66 +152,49 @@
           }
         }
 
-        const elements = root.querySelectorAll(
-          '.docsSpellWizCheckupSurface, [class*="docsSpellWiz"], [class*="SpellWiz"], [class*="spellwiz"], [id*="docsSpellWiz"], [id*="SpellWiz"], .docs-spell-bubble, .docs-spellcheck-bubble, div[aria-label*="Ejaan dan tata bahasa"], div[aria-label*="Spelling and grammar"]'
+        const elements = document.querySelectorAll(
+          '.docsSpellWizCheckupSurface, [class*="docsSpellWiz"], [class*="SpellWiz"], .docs-spell-bubble, .docs-spellcheck-bubble'
         );
 
         for (const el of elements) {
+          if (el.style?.display === "none") continue;
           try {
-            const ignoreBtn = el.querySelector("button, [role='button']") ||
-                              el.closest("div")?.querySelector("button, [role='button']");
-            if (ignoreBtn && /abaikan|ignore/i.test(ignoreBtn.textContent || "")) {
-              ignoreBtn.click();
-            }
-
-            const container = el.closest(".docs-bubble, .docs-callout-bubble, div[role='dialog'], div[style*='z-index']") || el;
+            const container = el.closest(".docs-bubble, .docs-callout-bubble") || el;
             container.style.display = "none";
             container.style.visibility = "hidden";
-            container.style.opacity = "0";
-            container.remove();
-          } catch {
-            try { el.remove(); } catch { el.style.display = "none"; }
-          }
+            container.style.pointerEvents = "none";
+          } catch {}
         }
       } catch {}
     }
 
     try {
+      let scheduled = false;
       const observer = new MutationObserver((mutations) => {
-        let hasSpell = false;
+        if (scheduled) return;
         for (const m of mutations) {
           for (const node of m.addedNodes) {
             if (node.nodeType === Node.ELEMENT_NODE) {
-              const className = node.className || "";
-              const id = node.id || "";
-              if (
-                (typeof className === "string" && (className.includes("SpellWiz") || className.includes("docsSpellWiz") || className.includes("spell-bubble"))) ||
-                (typeof id === "string" && (id.includes("docsSpellWiz") || id.includes("SpellWiz") || id.includes("av-WBCd"))) ||
-                (node.textContent && node.textContent.includes("Ejaan dan tata bahasa")) ||
-                node.querySelector?.('.docsSpellWizCheckupSurface, [class*="SpellWiz"], [class*="docsSpellWiz"]')
-              ) {
-                hasSpell = true;
-                const container = node.closest(".docs-bubble, .docs-callout-bubble, div[role='dialog'], div[style*='z-index']") || node;
-                try { container.remove(); } catch { container.style.display = "none"; }
+              const cls = typeof node.className === "string" ? node.className : "";
+              if (cls.includes("SpellWiz") || cls.includes("docsSpellWiz") || cls.includes("spell")) {
+                scheduled = true;
+                setTimeout(() => { scheduled = false; dismissSpellPopups(); }, 80);
+                return;
               }
             }
           }
         }
-        if (hasSpell) {
-          dismissSpellPopups();
-        }
       });
 
-      observer.observe(document.documentElement, {
+      observer.observe(document.body || document.documentElement, {
         childList: true,
         subtree: true
       });
     } catch {}
 
     setInterval(() => {
-      ensureStyle(document);
       dismissSpellPopups();
-    }, 600);
+    }, 2500);
   }
 
   initSpellCheckSuppressor();

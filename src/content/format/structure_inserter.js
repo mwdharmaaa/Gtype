@@ -29,11 +29,8 @@
   }
 
   function advanceTableCell(h) {
-    if (root.AutoTyper && typeof root.AutoTyper.insertTab === "function") {
-      root.AutoTyper.insertTab();
-    } else {
-      h.dispatchEditorShortcut("Tab", "Tab", 9);
-    }
+    // Inside Docs tables, send Tab keydown/keyup only (never inject literal "\t" via execCommand)
+    h.dispatchEditorShortcut("Tab", "Tab", 9);
   }
 
   async function populateTableCells(rows, cols, headers, data) {

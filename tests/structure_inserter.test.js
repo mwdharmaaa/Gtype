@@ -169,6 +169,7 @@ test("StructureInserter clicks exact cols x rows grid in Indonesian Docs and nav
   let tabCount = 0;
   let exitedDown = false;
   editorTarget.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") tabCount += 1;
     if (e.key === "ArrowDown") exitedDown = true;
   });
 
@@ -192,8 +193,7 @@ test("StructureInserter clicks exact cols x rows grid in Indonesian Docs and nav
     getEditorTarget: () => editorTarget,
     getEditorIframe: () => null,
     focusEditor: () => {},
-    typeText: async (t) => { typed.push(t); return true; },
-    insertTab: () => { tabCount += 1; return true; }
+    typeText: async (t) => { typed.push(t); return true; }
   };
 
   require("../src/content/ui/docs_ui_scanner.js");
