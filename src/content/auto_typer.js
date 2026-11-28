@@ -1185,17 +1185,26 @@
      * diisolasi menjadi entitas tersendiri, menjamin indentasi 1x Tab
      * dan format tipografi selalu 100% konsisten.
      */
+    isPipeTableRow(line) {
+      if (!line || typeof line !== "string" || !line.includes("|")) return false;
+      const t = line.trim();
+      if (/^\|.*\|$/.test(t)) return true;
+      if (t.length > 260) return false;
+      const cells = t.split("|").map((c) => c.trim());
+      return cells.length >= 2 && cells.filter(Boolean).length >= 2;
+    },
+
     parseMarkdownTable(block) {
       if (!block || typeof block !== "string" || !block.includes("|")) return null;
       const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length < 2 || !lines.every((l) => /^\|.*\|$/.test(l))) return null;
+      if (lines.length < 2 || !lines.every((l) => this.isPipeTableRow(l))) return null;
       const splitCells = (rowLine) => rowLine.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
       const isSep = (cells) => cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
       const firstCells = splitCells(lines[0]);
       const secondCells = splitCells(lines[1]);
       const hasHeaderSep = isSep(secondCells);
-      const rawHeaders = hasHeaderSep ? firstCells : undefined;
-      const dataLines = hasHeaderSep ? lines.slice(2) : lines;
+      const rawHeaders = firstCells;
+      const dataLines = hasHeaderSep ? lines.slice(2) : lines.slice(1);
       const rawData = dataLines.map(splitCells).filter((r) => r.length > 0 && !isSep(r));
       const cols = Math.min(12, Math.max(rawHeaders?.length || 0, ...rawData.map((r) => r.length), 1));
       const headers = rawHeaders ? rawHeaders.slice(0, cols) : undefined;
@@ -1234,7 +1243,9 @@
           flushBody();
           continue;
         }
-        if (/^\|.*\|$/.test(line)) {
+        const isOuterPiped = /^\|.*\|$/.test(line);
+        const nextLine = i + 1 < lines.length ? lines[i + 1].trim() : "";
+        if (isOuterPiped || (this.isPipeTableRow(line) && (currentTable.length > 0 || this.isPipeTableRow(nextLine)))) {
           flushBody();
           currentTable.push(line);
           continue;
@@ -1283,6 +1294,7 @@
      */
     isTableOfContentsLine(rawLine) {
       if (!rawLine || typeof rawLine !== "string") return false;
+      if (rawLine.includes("\n") || rawLine.includes("|")) return false;
       const trimmed = rawLine.trim();
 
       // Mengandung titik-titik pemimpin (dot leaders, e.g. "...", ".......")
@@ -1551,8 +1563,9 @@
           ctx.inTocBlock = false;
         }
 
+        const tableSpec = this.parseMarkdownTable(block);
         const hInfo = this.parseLineHeading(block);
-        const isTocLine = ctx.inTocBlock || this.isTableOfContentsLine(block);
+        const isTocLine = !tableSpec && (ctx.inTocBlock || this.isTableOfContentsLine(block));
 
         if (this.shouldInsertChapterPageBreak(ctx, i, hInfo, block, isTocLine)) {
           await this.insertPageBreak(target, iframe);
@@ -1563,7 +1576,15 @@
           iframe = this.getEditorIframe();
         }
 
-        if (hInfo.isHeading && !isTocLine) {
+        if (tableSpec && window.GTyipeStructureInserter?.insertTable) {
+          await this.changeFontSize(12, target, iframe);
+          await this.setBold(false, target, iframe);
+          this.applyAlignment("left", target, iframe);
+          await window.GTyipeStructureInserter.insertTable(tableSpec);
+          this.insertNewline(target, iframe);
+          await this.changeFontSize(12, target, iframe);
+          this.applyAlignment("justify", target, iframe);
+        } else if (hInfo.isHeading && !isTocLine) {
           // ========================================================
           // EKSEKUSI FORMAT JUDUL (HEADINGS):
           // - Judul Dokumen Utama: 16 pt, BOLD, Center + 1 BARIS KOSONG PEMISAH
@@ -1618,15 +1639,6 @@
           // Kembalikan ke standar teks isi jika selesai baris TOC
           await this.changeFontSize(12, target, iframe);
           await this.setBold(false, target, iframe);
-          this.applyAlignment("justify", target, iframe);
-        } else if (this.parseMarkdownTable(block) && window.GTyipeStructureInserter?.insertTable) {
-          const tableSpec = this.parseMarkdownTable(block);
-          await this.changeFontSize(12, target, iframe);
-          await this.setBold(false, target, iframe);
-          this.applyAlignment("left", target, iframe);
-          await window.GTyipeStructureInserter.insertTable(tableSpec);
-          this.insertNewline(target, iframe);
-          await this.changeFontSize(12, target, iframe);
           this.applyAlignment("justify", target, iframe);
         } else {
           // ========================================================

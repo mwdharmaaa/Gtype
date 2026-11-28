@@ -32,6 +32,7 @@ test("AutoTyper parses Markdown tables and delegates them to GTyipeStructureInse
   globalThis.window = globalThis;
   globalThis.Event = class { constructor(type, opts = {}) { this.type = type; Object.assign(this, opts); } };
   globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.InputEvent = class extends globalThis.Event {};
   globalThis.MouseEvent = class extends globalThis.Event {};
   globalThis.PointerEvent = class extends globalThis.Event {};
   globalThis.document = {
@@ -112,4 +113,25 @@ test("AutoTyper parses Markdown tables and delegates them to GTyipeStructureInse
   assert.equal(capped.cols, 12, "parseMarkdownTable must cap cols at 12");
   assert.equal(capped.headers.length, 12);
   assert.equal(capped.data.length, 19);
+
+  // Real-world Gemini output without outer '|' pipes and without '---' separator line
+  const unpipedDraft = [
+    "Tabel 2.1 Klasifikasi Varietas Utama dan Kisaran Nilai Ekonomis Ikan Koi",
+    "Varietas Koi | Pola Warna Utama | Kisaran Harga Pasar",
+    "Kohaku | Putih dan Merah | Rp 500.000 - Rp 5.000.000",
+    "Sanke | Putih, Merah, dan Hitam | Rp 750.000 - Rp 7.500.000",
+    "Showa | Hitam dengan Bercak Merah dan Putih | Rp 1.000.000 - Rp 10.000.000",
+    "",
+    "Paragraf penutup bab dua."
+  ].join("\n");
+
+  insertedTables.length = 0;
+  typedTextCalls.length = 0;
+  await AutoTyper.typeDraft(unpipedDraft);
+  assert.equal(insertedTables.length, 1, "Unpiped multi-row pipe table must invoke GTyipeStructureInserter.insertTable");
+  assert.equal(insertedTables[0].rows, 4);
+  assert.equal(insertedTables[0].cols, 3);
+  assert.deepEqual(insertedTables[0].headers, ["Varietas Koi", "Pola Warna Utama", "Kisaran Harga Pasar"]);
+  assert.equal(insertedTables[0].data[0][0], "Kohaku");
+  assert.equal(typedTextCalls.some((t) => t.includes("Kohaku | Putih")), false, "Table rows must not be typed as plain pipe text");
 });
