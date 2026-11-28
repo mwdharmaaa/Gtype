@@ -5,6 +5,8 @@
  * Strictly zero emojis and plain text suitable for Google Docs.
  */
 
+import { FORMAT_ENGINEERING_DIRECTIVE } from "./format_prompt_directives.js";
+
 export const PromptTemplates = {
   buildPageProfileSection(pageProfile) {
     if (!pageProfile || typeof pageProfile !== "object") return "";
@@ -211,6 +213,7 @@ STANDAR INTELEKTUAL & KEDALAMAN ILMIAH:
 
 ${profileSection}
 ${academicFormattingRules}
+${FORMAT_ENGINEERING_DIRECTIVE}
 
 HAK BACA TAB DOKUMEN & INTEGRASI PENUH (MUTLAK):
 1. Kamu terintegrasi secara langsung di dalam tab Google Docs aktif pengguna melalui ekstensi GTyipe. Kamu BISA dan MEMILIKI AKSES PENUH untuk membaca seluruh tab dokumen aktif pengguna yang tertera di bagian "INFORMASI & ANALISIS DOKUMEN GOOGLE DOCS" di atas.
@@ -239,6 +242,7 @@ Tugas: Hasilkan draf tulisan ilmiah dan profesional berbobot tinggi yang siap la
 
 ${profileSection}
 ${academicFormattingRules}
+${FORMAT_ENGINEERING_DIRECTIVE}
 
 INSTRUKSI INTEGRASI & KELANJUTAN NASKAH:
 1. Naskah dokumen aktif pengguna telah terlampir lengkap di atas beserta format, jenis font, dan titik henti penulisan terakhirnya.

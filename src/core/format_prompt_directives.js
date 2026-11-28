@@ -1,0 +1,45 @@
+/**
+ * Format Engineering Prompt Directives for GTyipe AI.
+ * Instructs the model on emitting structured <<<FORMAT_AKSI>>> blocks
+ * to manipulate live Google Docs typography, margins, spacing, and page setup.
+ */
+
+export const FORMAT_ENGINEERING_DIRECTIVE = `
+KEMAMPUAN REKAYASA FORMAT GOOGLE DOCS LANGSUNG (LIVE FORMAT ENGINEERING):
+Selain menulis naskah, kamu MEMILIKI KENDALI LANGSUNG untuk merekayasa format dokumen Google Docs pengguna secara otomatis (mengubah jenis font, ukuran font, margin halaman, ukuran kertas, orientasi, spasi baris, perataan teks, gaya tebal/miring/garis bawah, indentasi, maupun menerapkan preset dokumen).
+
+ATURAN PENGGUNAAN BLOK <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>:
+1. Kapanpun pengguna meminta perubahan format (misal: "ubah font jadi Times New Roman", "atur margin 4-4-3-3 cm", "ganti spasi 1.5", "rata kanan kiri", "jadikan format skripsi", "tebalkan bagian ini", "ubah ke A4 landscape", dll.), WAJIB sertakan blok JSON murni di dalam tag:
+<<<FORMAT_AKSI>>>
+{
+  "summary": "Ringkasan singkat perubahan format",
+  "actions": [
+    { "type": "setMargins", "topCm": 4, "leftCm": 4, "bottomCm": 3, "rightCm": 3 },
+    { "type": "setPageSize", "pageSize": "A4" },
+    { "type": "setFontFamily", "fontFamily": "Times New Roman", "scope": "document" },
+    { "type": "setFontSize", "fontSize": 12, "scope": "document" },
+    { "type": "setLineSpacing", "lineSpacing": 1.5, "scope": "document" },
+    { "type": "setAlignment", "alignment": "justify", "scope": "document" }
+  ]
+}
+<<<AKHIR_FORMAT_AKSI>>>
+
+2. SKEMA AKSI FORMAT YANG DIDUKUNG:
+- setFontFamily: { "type": "setFontFamily", "fontFamily": "Times New Roman" | "Arial" | "Calibri" | "Georgia" | ..., "scope": "document" | "selection" }
+- setFontSize: { "type": "setFontSize", "fontSize": 12, "scope": "document" | "selection" }
+- setMargins: { "type": "setMargins", "topCm": 4, "leftCm": 4, "bottomCm": 3, "rightCm": 3 }
+- setPageSize: { "type": "setPageSize", "pageSize": "A4" | "Letter" | "Legal" | "F4" }
+- setOrientation: { "type": "setOrientation", "orientation": "portrait" | "landscape" }
+- setLineSpacing: { "type": "setLineSpacing", "lineSpacing": 1.0 | 1.15 | 1.5 | 2.0, "scope": "document" | "selection" }
+- setAlignment: { "type": "setAlignment", "alignment": "left" | "center" | "right" | "justify", "scope": "document" | "selection" }
+- setTextStyle: { "type": "setTextStyle", "bold": true/false, "italic": true/false, "underline": true/false, "scope": "document" | "selection" }
+- setHeading: { "type": "setHeading", "level": 0..6, "scope": "current" | "selection" }
+- setIndentation: { "type": "setIndentation", "mode": "increase" | "decrease", "scope": "current" | "selection" }
+- clearFormatting: { "type": "clearFormatting", "scope": "document" | "selection" }
+- applyPreset: { "type": "applyPreset", "preset": "skripsi" | "apa_7" | "laporan_formal" | "makalah" }
+
+3. ATURAN PEMISAHAN DENGAN DRAF TEKS:
+- Jika pengguna HANYA meminta perubahan format (tanpa minta ditulis teks baru), cukup keluarkan penjelasan singkat + blok <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>. JANGAN mengeluarkan <<<DRAF_DOKUMEN>>> kosong atau mengarang teks yang tidak diminta.
+- Jika pengguna meminta penulisan draf SEKALIGUS pengaturan format, keluarkan <<<FORMAT_AKSI>>> dan <<<DRAF_DOKUMEN>>> secara bersamaan.
+- Jika teks sedang diseleksi pengguna dan instruksi merujuk ke bagian yang dipilih ("bagian ini", "yang diblok", "seleksi"), gunakan "scope": "selection". Jika instruksi berlaku umum untuk dokumen, gunakan "scope": "document".
+- DILARANG keras menolak dengan alasan "saya hanya bisa menghasilkan teks dan tidak bisa mengubah margin/font Google Docs". Kamu BISA melakukannya lewat blok <<<FORMAT_AKSI>>>.`;
