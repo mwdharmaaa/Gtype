@@ -5,27 +5,42 @@
     if (!el) return false;
     if (root.GTyipeDocsUiDriver?.hoverElement) {
       root.GTyipeDocsUiDriver.hoverElement(el, { openSubmenu: true });
-      if (el.getAttribute?.("aria-haspopup") === "true") return true;
     } else {
       try {
         const opts = { bubbles: true, cancelable: true, view: root };
         el.dispatchEvent(new MouseEvent("mouseenter", opts));
         el.dispatchEvent(new MouseEvent("mouseover", opts));
         el.dispatchEvent(new MouseEvent("mousemove", opts));
+        const rightOpts = { key: "ArrowRight", code: "ArrowRight", keyCode: 39, which: 39, bubbles: true, cancelable: true };
+        el.dispatchEvent(new KeyboardEvent("keydown", rightOpts));
+        el.dispatchEvent(new KeyboardEvent("keyup", rightOpts));
       } catch {}
     }
+    if (el.getAttribute?.("aria-haspopup") === "true") return true;
     return dom().clickMenuToggle(el);
   }
 
-  async function openInsertSubmenu(itemPatterns) {
+  async function openInsertSubmenu(itemPatterns, parentSubmenuPatterns = []) {
     const h = dom();
     const insertMenu = h.queryFirst(["#docs-insert-menu", "[aria-label='Insert']", "[aria-label='Sisipkan']"]);
     if (!insertMenu) return false;
     h.clickMenuToggle(insertMenu);
-    const item = await h.waitForMenuItem(itemPatterns, 1200);
-    if (!item) return false;
+    let item = await h.waitForMenuItem(itemPatterns, 700);
+    if (!item && parentSubmenuPatterns.length > 0) {
+      const parentItem = await h.waitForMenuItem(parentSubmenuPatterns, 500);
+      if (parentItem) {
+        hoverAndClick(parentItem);
+        await h.wait(80);
+        item = await h.waitForMenuItem(itemPatterns, 800);
+      }
+    }
+    if (!item) {
+      h.dispatchEditorShortcut("Escape", "Escape", 27);
+      await h.wait(20);
+      return false;
+    }
     hoverAndClick(item);
-    await h.wait(80);
+    await h.wait(90);
     return true;
   }
 
@@ -68,9 +83,14 @@
     return true;
   }
 
-  async function alignAndExitHeaderFooter(alignment) {
+  async function alignAndExitHeaderFooter(alignment, position = "footer") {
     const h = dom();
     if (alignment && root.GTyipeTypographyFormatter) {
+      const area = h.queryFirst(position === "header" ? ".kix-page-header" : ".kix-page-footer");
+      if (area) {
+        area.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, view: root }));
+        await h.wait(40);
+      }
       h.selectAllDocument();
       await root.GTyipeTypographyFormatter.setAlignment({ alignment, scope: "selection" });
       await h.wait(40);
@@ -79,26 +99,44 @@
     await h.wait(40);
   }
 
+  async function tryMainWorldMenuSearch(query) {
+    if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return null;
+    try {
+      return await new Promise((resolve) => {
+        chrome.runtime.sendMessage({ type: "EXECUTE_MAIN_UI_ACTION", action: "menu_search", target: { query } }, (res) => resolve(res || null));
+      });
+    } catch {
+      return null;
+    }
+  }
+
   async function insertPageNumbers({ position = "footer", alignment, showOnFirstPage = true, startAt = 1 }) {
     const h = dom();
-    const opened = await openInsertSubmenu([/page\s*numbers?/i, /nomor\s*halaman/i]);
-    if (!opened && root.GTyipeDocsUiDriver?.searchMenuAndRun) {
+    const opened = await openInsertSubmenu(
+      [/page\s*numbers?/i, /nomor\s*halaman/i],
+      [/page\s*elements?/i, /elemen\s*halaman/i, /headers?\s*(?:&|and|dan)\s*footers?/i]
+    );
+    if (!opened) {
       const query = document.getElementById("docs-insert-menu")?.textContent?.match(/sisipkan/i) ? "Nomor halaman" : "Page numbers";
-      const sr = await root.GTyipeDocsUiDriver.searchMenuAndRun(query);
-      if (sr?.success) {
+      let searchRes = root.GTyipeDocsUiDriver?.searchMenuAndRun
+        ? await root.GTyipeDocsUiDriver.searchMenuAndRun(query)
+        : null;
+      if (!searchRes?.success) {
+        searchRes = await tryMainWorldMenuSearch(query);
+      }
+      if (searchRes?.success) {
         const dialog = await h.waitForElement([".docs-pagenumbers-dialog", "[role='dialog']"], 1000);
         if (dialog) {
           const ok = await configurePageNumbersDialog(dialog, { position, showOnFirstPage, startAt });
           if (!ok) return { success: false, error: "Apply button not found in Page numbers dialog." };
-          await alignAndExitHeaderFooter(alignment);
+          await alignAndExitHeaderFooter(alignment, position);
           return { success: true };
         }
-        await alignAndExitHeaderFooter(alignment);
+        await alignAndExitHeaderFooter(alignment, position);
         return { success: true };
       }
       return { success: false, error: "Insert > Page numbers menu not found." };
     }
-    if (!opened) return { success: false, error: "Insert > Page numbers menu not found." };
 
     const moreOpts = await h.waitForMenuItem([/more\s*options/i, /opsi\s*lainnya/i], 900);
     if (moreOpts) {
@@ -115,7 +153,7 @@
       await h.wait(100);
     }
 
-    await alignAndExitHeaderFooter(alignment);
+    await alignAndExitHeaderFooter(alignment, position);
     return { success: true };
   }
 

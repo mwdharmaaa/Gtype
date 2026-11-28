@@ -184,3 +184,75 @@ test("PageNumberFormatter inserts section break via Insert -> Break menu", async
   assert.equal(res.success, true);
   assert.ok(env.sectionBreakItem._events.includes("nativeClick"));
 });
+
+test("PageNumberFormatter traverses nested Elemen halaman -> Nomor halaman and matches preset tile via aria-label even when textContent is '1 2'", async () => {
+  const editorTarget = createMockNode("div", { contenteditable: "true" });
+  const insertMenuBtn = createMockNode("div", { id: "docs-insert-menu", role: "menuitem" }, "Sisipkan");
+  const pageElementsItem = createMockNode("div", { className: "goog-menuitem", role: "menuitem", "aria-haspopup": "true" }, "Elemen halaman");
+  const pageNumbersItem = createMockNode("div", { className: "goog-menuitem", role: "menuitem", "aria-haspopup": "true" }, "Nomor halaman");
+  const presetTopTile = createMockNode("div", { className: "goog-menuitem", role: "menuitem", "aria-label": "Nomor halaman di header kanan atas" }, "1 2");
+  const presetBottomTile = createMockNode("div", { className: "goog-menuitem", role: "menuitem", "aria-label": "Nomor halaman di footer kanan bawah" }, "1 2");
+  const footerArea = createMockNode("div", { className: "kix-page-footer" }, "");
+
+  let activeMenu = null;
+  let footerDoubleClicked = false;
+  insertMenuBtn.addEventListener("click", () => { activeMenu = "insert"; });
+  pageElementsItem.addEventListener("mouseenter", () => { if (activeMenu === "insert") activeMenu = "page_elements"; });
+  pageNumbersItem.addEventListener("mouseenter", () => { if (activeMenu === "page_elements") activeMenu = "pagenum_tiles"; });
+  presetBottomTile.addEventListener("click", () => { activeMenu = null; });
+  footerArea.addEventListener("dblclick", () => { footerDoubleClicked = true; });
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(type, opts = {}) { this.type = type; Object.assign(this, opts); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.getComputedStyle = () => ({ display: "block", visibility: "visible" });
+  globalThis.document = {
+    activeElement: editorTarget,
+    body: editorTarget,
+    execCommand: () => true,
+    getElementById: (id) => (id === "docs-insert-menu" ? insertMenuBtn : null),
+    querySelector: (sel) => {
+      if (sel.includes("docs-insert-menu")) return insertMenuBtn;
+      if (sel.includes("kix-page-footer")) return footerArea;
+      if (sel.includes("contenteditable")) return editorTarget;
+      return null;
+    },
+    querySelectorAll: (sel) => {
+      if (sel.includes("menuitem")) {
+        if (activeMenu === "insert") return [pageElementsItem];
+        if (activeMenu === "page_elements") return [pageNumbersItem];
+        if (activeMenu === "pagenum_tiles") return [presetTopTile, presetBottomTile];
+        return [];
+      }
+      return [];
+    }
+  };
+  globalThis.AutoTyper = {
+    currentAlign: null,
+    getEditorTarget: () => editorTarget,
+    getEditorIframe: () => null,
+    focusEditor: () => {},
+    applyAlignment: () => true
+  };
+
+  delete globalThis.GTyipeDomHelpers;
+  delete globalThis.GTyipePageNumberFormatter;
+  delete globalThis.DocsFormatter;
+  delete require.cache[require.resolve("../src/content/format/docs_dom_helpers.js")];
+  delete require.cache[require.resolve("../src/content/format/page_number_formatter.js")];
+  delete require.cache[require.resolve("../src/content/docs_formatter.js")];
+  require("../src/content/format/docs_dom_helpers.js");
+  require("../src/content/format/typography_formatter.js");
+  require("../src/content/format/page_number_formatter.js");
+  require("../src/content/docs_formatter.js");
+
+  const res = await globalThis.DocsFormatter.applyActions([
+    { type: "insertPageNumbers", position: "footer", alignment: "center", showOnFirstPage: true, startAt: 1 }
+  ]);
+
+  assert.equal(res.success, true, `Expected nested Elemen halaman -> Nomor halaman to succeed, got: ${JSON.stringify(res)}`);
+  assert.ok(presetBottomTile._events.includes("nativeClick"), "Must match footer preset tile via aria-label even when textContent is '1 2'");
+  assert.equal(footerDoubleClicked, true, "Must focus .kix-page-footer before aligning page number");
+});

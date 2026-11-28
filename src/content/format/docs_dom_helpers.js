@@ -106,8 +106,15 @@
     for (const re of regexes) {
       for (const item of items) {
         if (!isVisible(item)) continue;
-        const txt = (item.textContent || item.innerText || item.getAttribute("aria-label") || "").trim();
-        if (re.test(txt)) return item;
+        const fields = [
+          item.textContent,
+          item.getAttribute?.("aria-label"),
+          item.getAttribute?.("data-tooltip"),
+          item.getAttribute?.("title")
+        ];
+        if (fields.some((val) => val && re.test(String(val).replace(/\s+/g, " ").trim()))) {
+          return item;
+        }
       }
     }
     return null;

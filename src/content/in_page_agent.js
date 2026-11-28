@@ -730,17 +730,21 @@
             updatePauseResumeUI(false);
           },
           onComplete: async () => {
+            let postErr = null;
             if (formatBuckets.postDraft.length > 0 && window.DocsFormatter?.applyActions) {
               dockStatus.textContent = "Menerapkan nomor halaman & format akhir...";
               statusText.textContent = "Menerapkan font & nomor halaman ke Google Docs...";
-              await window.DocsFormatter.applyActions(formatBuckets.postDraft, { keepSelection: false }).catch(() => {});
+              const postRes = await window.DocsFormatter.applyActions(formatBuckets.postDraft, { keepSelection: false }).catch((err) => ({ success: false, error: err?.message }));
+              if (postRes && !postRes.success) {
+                postErr = postRes.results?.find((r) => !r.success)?.error || postRes.error || "Sebagian format akhir gagal diterapkan.";
+              }
             }
             isTypingInProgress = false;
             dockNav.classList.remove("typing");
             if (dockControlBtn) dockControlBtn.style.display = "none";
             if (windowControlBtn) windowControlBtn.style.display = "none";
-            dockStatus.textContent = "Selesai (100%)";
-            statusText.textContent = "Draf & format berhasil diterapkan ke Google Docs.";
+            dockStatus.textContent = postErr ? "Selesai (format sebagian)" : "Selesai (100%)";
+            statusText.textContent = postErr ? `Draf selesai, catatan format: ${postErr}` : "Draf & format berhasil diterapkan ke Google Docs.";
             updateLearnedPageProfile(true);
             setTimeout(() => {
               dockStatus.textContent = "";
