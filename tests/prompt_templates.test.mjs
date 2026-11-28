@@ -32,4 +32,5 @@ test("PromptTemplates directives expose live format engineering and anti-slop pr
 
   const humanizePrompt = PromptTemplates.refine("Di era digital saat ini, siswa belajar.", "humanize");
   assert.ok(humanizePrompt.includes("bebas dari gaya klise AI"));
+  assert.ok(discussDirective.includes("SEMUA bab yang diminta"));
 });

@@ -48,7 +48,7 @@ export const AIClient = {
           generationConfig: {
             temperature: parseFloat(temperature) || 0.35,
             topP: 0.95,
-            maxOutputTokens: 8192
+            maxOutputTokens: 16384
           }
         };
 
@@ -158,7 +158,7 @@ export const AIClient = {
       model: model || "gpt-4o",
       messages: formattedMessages,
       temperature: parseFloat(temperature) || 0.35,
-      max_tokens: 4096
+      max_tokens: 8192
     };
 
     const controller = new AbortController();

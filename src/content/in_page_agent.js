@@ -1026,10 +1026,14 @@
     updateLearnedPageProfile(false);
 
     // Deteksi cerdas jika pengguna meminta melanjutkan pengetikan naskah
-    const lower = text.toLowerCase();
-    const isContinuation = lower.includes("lanjut") || lower.includes("sambung") || lower.includes("berikutnya") || lower.includes("teruskan");
+    // Penting: JANGAN menimpa prompt jika pengguna menyebut target spesifik (misal: "lanjut bab 2 dan 3")!
+    const lower = text.toLowerCase().trim();
+    const isGenericContinuation =
+      text.includes("Lanjutkan Naskah") ||
+      /^(?:lanjut|lanjutkan|sambung|teruskan)(?:\s+(?:naskah|dokumen|penulisan))?[.!]?$/i.test(lower);
+    const isContinuation = isGenericContinuation || lower.includes("lanjut") || lower.includes("sambung") || lower.includes("berikutnya") || lower.includes("teruskan");
     let promptToSend = text;
-    if (isContinuation && profile?.lastParagraphText && (text.length < 35 || text.includes("Lanjutkan Naskah"))) {
+    if (isGenericContinuation && profile?.lastParagraphText) {
       promptToSend = `Lanjutkan pengetikan naskah dokumen ini langsung dari titik henti terakhir. Alinea terakhir saat ini: "${profile.lastParagraphText.slice(-250)}". Sambungkan dengan alinea berikutnya secara berkesinambungan dan berbobot tanpa mengulang apa yang sudah ada.`;
     }
 

@@ -755,7 +755,51 @@
     /**
      * Sisipkan Page Break Google Docs (Ctrl+Enter) agar Bab baru dimulai di halaman baru.
      */
-    insertPageBreak(target = null, iframe = null) {
+    async insertPageBreak(target = null, iframe = null) {
+      // 1. Primary: Gunakan menu native Google Docs (Insert -> Break -> Page break)
+      // karena Google Docs Kix sering mengabaikan synthetic KeyboardEvent Ctrl+Enter (isTrusted=false).
+      const insertMenu = document.getElementById("docs-insert-menu") ||
+                         document.querySelector("#docs-insert-menu, [aria-label='Insert'], [aria-label='Sisipkan']");
+      if (insertMenu) {
+        try {
+          this.clickElement(insertMenu);
+          const findMenuItem = (re) => {
+            const items = document.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='option']");
+            for (const item of items) {
+              const txt = (item.textContent || item.innerText || item.getAttribute("aria-label") || "").trim();
+              if (re.test(txt)) return item;
+            }
+            return null;
+          };
+          const waitMenu = async (re, maxMs = 450) => {
+            const start = Date.now();
+            while (Date.now() - start <= maxMs) {
+              const m = findMenuItem(re);
+              if (m) return m;
+              await new Promise((r) => setTimeout(r, 20));
+            }
+            return null;
+          };
+
+          const breakMenu = await waitMenu(/^(?:break|batas)\b|\bbreak\b/i, 450);
+          if (breakMenu) {
+            try {
+              breakMenu.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true, cancelable: true, view: window }));
+              breakMenu.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, cancelable: true, view: window }));
+            } catch {}
+            this.clickElement(breakMenu);
+            const pageBreakItem = await waitMenu(/page\s*break|batas\s*halaman/i, 450);
+            if (pageBreakItem) {
+              this.clickElement(pageBreakItem);
+              await new Promise((r) => setTimeout(r, 40));
+              this.focusEditor();
+              return true;
+            }
+          }
+        } catch {}
+      }
+
+      // 2. Fallback: Dispatch single Ctrl+Enter jika menu native tidak tersedia
       let tgt = target;
       let ifr = iframe;
       if (!tgt || !tgt.isConnected) {
@@ -1175,8 +1219,12 @@
     },
 
     isCursorOnEmptyTrailingPage() {
-      const pages = document.querySelectorAll(".kix-page, .kix-page-paginated");
-      if (!pages || pages.length === 0) return false;
+      const pages = Array.from(document.querySelectorAll(".kix-page, .kix-page-paginated"));
+      if (pages.length === 0) return false;
+      // Google Docs Canvas mode leaves .kix-page textContent empty on all pages;
+      // only trust empty-trailing check if at least one page exposes DOM text.
+      const hasAnyPageDomText = pages.some((p) => (p.textContent || "").replace(/\u00A0|\u200B/g, "").trim().length > 0);
+      if (!hasAnyPageDomText) return false;
       const lastPage = pages[pages.length - 1];
       const txt = (lastPage.textContent || "").replace(/\u00A0|\u200B/g, "").trim();
       return txt.length === 0;
@@ -1345,10 +1393,9 @@
         const isTocLine = ctx.inTocBlock || this.isTableOfContentsLine(block);
 
         if (this.shouldInsertChapterPageBreak(ctx, i, hInfo, block, isTocLine)) {
-          this.insertPageBreak(target, iframe);
+          await this.insertPageBreak(target, iframe);
           ctx.lastInsertedWasPageBreak = true;
           ctx.hasContentSinceBreak = false;
-          await new Promise((r) => setTimeout(r, 10));
           this.focusEditor();
           target = this.getEditorTarget();
           iframe = this.getEditorIframe();

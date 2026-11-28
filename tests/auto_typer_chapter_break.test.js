@@ -135,7 +135,7 @@ test("AutoTyper inserts page break before BAB 3 when continuing on a document th
   assert.equal(ctrlEnters.length, 1);
 });
 
-test("insertPageBreak dispatches Ctrl+Enter once without bubbling duplicates across iframe ancestors", () => {
+test("insertPageBreak dispatches Ctrl+Enter once without bubbling duplicates across iframe ancestors", async () => {
   const allTargetsEvents = [];
   const makeTarget = (name) => ({
     isConnected: true,
@@ -163,7 +163,7 @@ test("insertPageBreak dispatches Ctrl+Enter once without bubbling duplicates acr
   delete require.cache[require.resolve("../src/content/auto_typer.js")];
   require("../src/content/auto_typer.js");
 
-  globalThis.AutoTyper.insertPageBreak(tgt, ifr);
+  await globalThis.AutoTyper.insertPageBreak(tgt, ifr);
   const keydowns = allTargetsEvents.filter((e) => e.type === "keydown" && e.key === "Enter" && e.ctrlKey);
   assert.equal(keydowns.length, 1, `Expected exactly 1 Ctrl+Enter keydown, got ${keydowns.length}`);
 });
@@ -192,4 +192,60 @@ test("AutoTyper does not treat body sentences starting with 'Bab 2...' as chapte
   await globalThis.AutoTyper.typeDraft(draft, { targetPosition: "cursor" });
   const ctrlEnters = env.events.filter((e) => e.type === "keydown" && e.key === "Enter" && e.ctrlKey);
   assert.equal(ctrlEnters.length, 0, "Should not insert page break for empty trailing page or prose sentence 'Bab 2 ini...'");
+});
+
+test("AutoTyper inserts native menu Page Break on continuation even in Google Docs Canvas mode where kix-page has empty textContent", async () => {
+  const existingPara = {
+    textContent: "2. Manfaat Praktis: Memberikan panduan strategis.",
+    scrollIntoView() {},
+    getBoundingClientRect: () => ({ left: 10, top: 10, right: 200, width: 190, height: 18 }),
+    dispatchEvent() {}
+  };
+  const canvasPage = { textContent: "" };
+
+  const env = setupAutoTyperEnv([existingPara]);
+  let menu = null;
+  let pageBreakClicked = false;
+  const makeMenuBtn = (text, onClick) => {
+    const ls = {};
+    return {
+      textContent: text,
+      innerText: text,
+      style: { display: "block", visibility: "visible" },
+      getAttribute: () => null,
+      addEventListener(t, fn) { (ls[t] = ls[t] || []).push(fn); },
+      dispatchEvent(evt) { (ls[evt.type] || []).forEach((fn) => fn(evt)); return true; },
+      click() { onClick?.(); (ls.click || []).forEach((fn) => fn({ type: "click" })); },
+      getBoundingClientRect: () => ({ left: 10, top: 10, width: 40, height: 20 })
+    };
+  };
+  const insertMenu = makeMenuBtn("Insert", () => { menu = "insert"; });
+  const breakItem = makeMenuBtn("Break", () => { menu = "break_sub"; });
+  const pageBreakItem = makeMenuBtn("Page break", () => { pageBreakClicked = true; menu = null; });
+
+  const origGetById = globalThis.document.getElementById;
+  const origQuery = globalThis.document.querySelector;
+  globalThis.document.getElementById = (id) => (id === "docs-insert-menu" ? insertMenu : origGetById(id));
+  globalThis.document.querySelector = (sel) => (sel.includes("docs-insert-menu") ? insertMenu : origQuery(sel));
+  globalThis.document.querySelectorAll = (sel) => {
+    if (sel.includes("kix-page")) return [canvasPage];
+    if (sel.includes("kix-paragraphrenderer") || sel.includes("kix-lineview")) return [existingPara];
+    if (sel.includes("menuitem")) {
+      if (menu === "insert") return [breakItem];
+      if (menu === "break_sub") return [pageBreakItem];
+      return [];
+    }
+    return [];
+  };
+
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  await globalThis.AutoTyper.typeDraft("BAB 2 TINJAUAN PUSTAKA\n\n2.1 Kajian Teoretis\n\nIsi bab dua.", {
+    targetPosition: "end",
+    isContinuation: true
+  });
+
+  assert.equal(pageBreakClicked, true, "Must click Insert -> Break -> Page break before BAB 2 in Canvas mode");
 });

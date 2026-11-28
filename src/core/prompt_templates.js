@@ -235,6 +235,9 @@ PROTOKOL KELANJUTAN PENGETIKAN (CONTINUATION PROTOCOL):
    - Buat kelanjutan naskah yang mengalir langsung dari titik henti terakhir tersebut secara logis, ilmiah, dan berbobot tanpa mengulang materi yang sudah tertulis di dokumen.
    - Pertahankan hierarki penomoran (misal: lanjut ke 1.2 Rumusan Masalah jika 1.1 Latar Belakang telah tuntas).
    - Seluruh naskah kelanjutan WAJIB dibungkus dalam tag <<<DRAF_DOKUMEN>>> ... <<<AKHIR_DRAF_DOKUMEN>>> agar dapat langsung diketik otomatis ke Google Docs pengguna.
+2. Jika pengguna meminta beberapa bab sekaligus (misal: "lanjut bab 2 dan 3", "buat bab 2 dan bab 3"):
+   - WAJIB tulis SEMUA bab yang diminta secara lengkap dan berurutan dari awal hingga akhir di dalam satu blok <<<DRAF_DOKUMEN>>> ... <<<AKHIR_DRAF_DOKUMEN>>>.
+   - Dilarang berhenti setelah satu bab atau menunda bab berikutnya ke respon terpisah.
 
 ATURAN KEBERSIHAN TEKS (MUTLAK):
 1. DILARANG KERAS MENGGUNAKAN SIMBOL MARKDOWN ASTERISK (* atau **). Google Docs tidak merender markdown asterisk.
