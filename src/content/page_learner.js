@@ -67,7 +67,18 @@
         }
       }
 
-      // 3. Fallback: Ekstrak dari .kix-appview-editor
+      // 3. Fallback: Ekstrak dari Canvas SVG aria-label (mode Canvas Google Docs)
+      if (paragraphs.length === 0) {
+        const canvasNodes = document.querySelectorAll(".kix-canvas-tile-content [aria-label], .kix-page-content-wrapper [aria-label]");
+        for (const node of canvasNodes) {
+          const raw = (node.getAttribute?.("aria-label") || "").replace(/\u00A0/g, " ").replace(/\u200B/g, "").trim();
+          if (raw && raw.length > 1) {
+            paragraphs.push(raw);
+          }
+        }
+      }
+
+      // 4. Fallback: Ekstrak dari .kix-appview-editor
       if (paragraphs.length === 0) {
         const editor = document.querySelector(".kix-appview-editor");
         if (editor) {

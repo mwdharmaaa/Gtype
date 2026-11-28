@@ -214,7 +214,11 @@ test("AutoTyper inserts native menu Page Break on continuation even in Google Do
       style: { display: "block", visibility: "visible" },
       getAttribute: () => null,
       addEventListener(t, fn) { (ls[t] = ls[t] || []).push(fn); },
-      dispatchEvent(evt) { (ls[evt.type] || []).forEach((fn) => fn(evt)); return true; },
+      dispatchEvent(evt) {
+        if (evt.type === "click") onClick?.();
+        (ls[evt.type] || []).forEach((fn) => fn(evt));
+        return true;
+      },
       click() { onClick?.(); (ls.click || []).forEach((fn) => fn({ type: "click" })); },
       getBoundingClientRect: () => ({ left: 10, top: 10, width: 40, height: 20 })
     };
@@ -268,7 +272,11 @@ test("AutoTyper clicks Indonesian Insert -> Pemisah -> Pemisah halaman and merge
       style: { display: "block", visibility: "visible" },
       getAttribute: () => null,
       addEventListener(t, fn) { (ls[t] = ls[t] || []).push(fn); },
-      dispatchEvent(evt) { (ls[evt.type] || []).forEach((fn) => fn(evt)); return true; },
+      dispatchEvent(evt) {
+        if (evt.type === "click") onClick?.();
+        (ls[evt.type] || []).forEach((fn) => fn(evt));
+        return true;
+      },
       click() { onClick?.(); (ls.click || []).forEach((fn) => fn({ type: "click" })); },
       getBoundingClientRect: () => ({ left: 10, top: 10, width: 40, height: 20 })
     };
@@ -307,4 +315,72 @@ test("AutoTyper clicks Indonesian Insert -> Pemisah -> Pemisah halaman and merge
   });
 
   assert.equal(pemisahHalamanClicked, true, "Must click Pemisah -> Pemisah halaman in Indonesian Docs");
+});
+
+test("AutoTyper detects existing Canvas-mode SVG aria-label content on separate prompts and opens Insert menu with a single click", async () => {
+  const env = setupAutoTyperEnv([]);
+  const svgRect = { getAttribute: (k) => (k === "aria-label" ? "Akhir bab 1 di canvas Google Docs." : null) };
+  let insertMenuClickCount = 0;
+  let menuOpen = false;
+  let submenuOpen = false;
+  let pageBreakClicked = false;
+
+  const makeMenu = (text, opts = {}) => {
+    const ls = {};
+    return {
+      textContent: text,
+      innerText: text,
+      style: { display: "block", visibility: "visible" },
+      getAttribute: () => null,
+      addEventListener(t, fn) { (ls[t] = ls[t] || []).push(fn); },
+      dispatchEvent(evt) {
+        (ls[evt.type] || []).forEach((fn) => fn(evt));
+        if (evt.type === "click") opts.onClick?.();
+        if (evt.type === "keydown" && evt.key === "ArrowRight") opts.onArrowRight?.();
+        return true;
+      },
+      click() { opts.onNativeClick?.(); },
+      getBoundingClientRect: () => ({ left: 10, top: 10, width: 40, height: 20 })
+    };
+  };
+
+  // Toggle behavior like Google Closure: each click toggles menuOpen!
+  const insertMenu = makeMenu("Sisipkan", {
+    onClick: () => { insertMenuClickCount++; menuOpen = !menuOpen; },
+    onNativeClick: () => { insertMenuClickCount++; menuOpen = !menuOpen; }
+  });
+  const pemisahSubmenu = makeMenu("Pemisah", {
+    onArrowRight: () => { submenuOpen = true; }
+  });
+  const pageBreakItem = makeMenu("Pemisah halaman", {
+    onClick: () => { pageBreakClicked = true; menuOpen = false; submenuOpen = false; }
+  });
+
+  const origGetById = globalThis.document.getElementById;
+  const origQuery = globalThis.document.querySelector;
+  globalThis.document.getElementById = (id) => (id === "docs-insert-menu" ? insertMenu : origGetById(id));
+  globalThis.document.querySelector = (sel) => (sel.includes("docs-insert-menu") ? insertMenu : origQuery(sel));
+  globalThis.document.querySelectorAll = (sel) => {
+    if (sel.includes("canvas-tile-content") || sel.includes("aria-label")) return [svgRect];
+    if (sel.includes("menuitem")) {
+      if (submenuOpen) return [pemisahSubmenu, pageBreakItem];
+      if (menuOpen) return [pemisahSubmenu];
+      return [];
+    }
+    return [];
+  };
+
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  assert.equal(globalThis.AutoTyper.hasExistingDocumentContent(), true, "Must detect Canvas SVG aria-label text");
+
+  await globalThis.AutoTyper.typeDraft("BAB 2 TINJAUAN PUSTAKA\n\nIsi bab dua.", {
+    targetPosition: "end",
+    isContinuation: true
+  });
+
+  assert.equal(insertMenuClickCount, 1, `Insert menu must be clicked once (no double toggle), got ${insertMenuClickCount}`);
+  assert.equal(pageBreakClicked, true, "Must open Pemisah via ArrowRight/hover and click Pemisah halaman");
 });

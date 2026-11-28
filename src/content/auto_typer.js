@@ -22,6 +22,7 @@
     isPaused: false,
     pauseRequested: false,
     abortRequested: false,
+    hasTypedAnyContentInSession: false,
     currentDraftContext: null,
     currentFontSize: null,
     currentBold: null,
@@ -755,14 +756,36 @@
     /**
      * Sisipkan Page Break Google Docs (Ctrl+Enter) agar Bab baru dimulai di halaman baru.
      */
+    triggerSingleMenuClick(el) {
+      if (!el) return false;
+      try {
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: 10, height: 10 };
+        const opts = {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          clientX: rect.left + Math.max(1, rect.width / 2),
+          clientY: rect.top + Math.max(1, rect.height / 2)
+        };
+        if (typeof PointerEvent !== "undefined") el.dispatchEvent(new PointerEvent("pointerdown", opts));
+        el.dispatchEvent(new MouseEvent("mousedown", opts));
+        if (typeof PointerEvent !== "undefined") el.dispatchEvent(new PointerEvent("pointerup", opts));
+        el.dispatchEvent(new MouseEvent("mouseup", opts));
+        el.dispatchEvent(new MouseEvent("click", opts));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
     async insertPageBreak(target = null, iframe = null) {
-      // 1. Primary: Gunakan menu native Google Docs (Insert -> Break -> Page break)
-      // karena Google Docs Kix sering mengabaikan synthetic KeyboardEvent Ctrl+Enter (isTrusted=false).
+      // 1. Primary: Gunakan menu native Google Docs (Insert -> Break -> Page break / Sisipkan -> Pemisah -> Pemisah halaman)
+      // Wajib single-click agar Closure ToolbarMenuButton tidak ter-toggle buka lalu langsung tertutup lagi.
       const insertMenu = document.getElementById("docs-insert-menu") ||
                          document.querySelector("#docs-insert-menu, [aria-label='Insert'], [aria-label='Sisipkan']");
       if (insertMenu) {
         try {
-          this.clickElement(insertMenu);
+          this.triggerSingleMenuClick(insertMenu);
           const isMenuItemVisible = (item) => {
             try {
               const st = window.getComputedStyle ? window.getComputedStyle(item) : item.style;
@@ -782,7 +805,7 @@
             }
             return null;
           };
-          const waitMenu = async (re, maxMs = 450) => {
+          const waitMenu = async (re, maxMs = 600) => {
             const start = Date.now();
             while (Date.now() - start <= maxMs) {
               const m = findMenuItem(re);
@@ -792,17 +815,27 @@
             return null;
           };
 
-          const breakMenu = await waitMenu(/^(?:break|pemisah|batas|jeda)\b|\b(?:break|pemisah)\b/i, 450);
+          const breakMenu = await waitMenu(/^(?:break|pemisah|batas|jeda)\b|\b(?:break|pemisah)\b/i, 600);
           if (breakMenu) {
             try {
-              breakMenu.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true, cancelable: true, view: window }));
-              breakMenu.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, cancelable: true, view: window }));
+              const rect = breakMenu.getBoundingClientRect ? breakMenu.getBoundingClientRect() : { left: 10, top: 10, width: 40, height: 20 };
+              const mOpts = { bubbles: true, cancelable: true, view: window, clientX: rect.left + 10, clientY: rect.top + 8 };
+              breakMenu.dispatchEvent(new MouseEvent("mouseenter", mOpts));
+              breakMenu.dispatchEvent(new MouseEvent("mouseover", mOpts));
+              breakMenu.dispatchEvent(new MouseEvent("mousemove", mOpts));
+              const rightOpts = { key: "ArrowRight", code: "ArrowRight", keyCode: 39, which: 39, bubbles: true, cancelable: true };
+              breakMenu.dispatchEvent(new KeyboardEvent("keydown", rightOpts));
+              breakMenu.dispatchEvent(new KeyboardEvent("keyup", rightOpts));
             } catch {}
-            this.clickElement(breakMenu);
-            const pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 450);
+
+            let pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 300);
+            if (!pageBreakItem) {
+              this.triggerSingleMenuClick(breakMenu);
+              pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 400);
+            }
             if (pageBreakItem) {
-              this.clickElement(pageBreakItem);
-              await new Promise((r) => setTimeout(r, 50));
+              this.triggerSingleMenuClick(pageBreakItem);
+              await new Promise((r) => setTimeout(r, 60));
               this.focusEditor();
               return true;
             }
@@ -1248,12 +1281,20 @@
     },
 
     hasExistingDocumentContent() {
-      const nodes = document.querySelectorAll(".kix-lineview-text-block, .kix-paragraphrenderer");
-      for (const n of nodes) {
+      if (this.hasTypedAnyContentInSession) return true;
+      const domNodes = document.querySelectorAll(".kix-lineview-text-block, .kix-paragraphrenderer");
+      for (const n of domNodes) {
         if ((n.textContent || "").replace(/\u00A0|\u200B/g, "").trim().length > 0) {
           return true;
         }
       }
+      // Google Docs Canvas mode renders lines inside SVG/canvas aria-label elements
+      const canvasLabels = document.querySelectorAll(".kix-canvas-tile-content [aria-label], .kix-page-content-wrapper [aria-label]");
+      for (const el of canvasLabels) {
+        const lbl = (el.getAttribute?.("aria-label") || "").replace(/\u00A0|\u200B/g, "").trim();
+        if (lbl.length > 2) return true;
+      }
+      if (document.querySelectorAll(".kix-page, .kix-page-paginated").length > 1) return true;
       return false;
     },
 
@@ -1540,6 +1581,7 @@
 
         ctx.lastInsertedWasPageBreak = false;
         ctx.hasContentSinceBreak = true;
+        this.hasTypedAnyContentInSession = true;
         ctx.prevWasDocTitle = Boolean(hInfo.isHeading && hInfo.isDocTitle);
         ctx.currentIndex = i + 1;
         const percent = Math.round(((i + 1) / total) * 100);
