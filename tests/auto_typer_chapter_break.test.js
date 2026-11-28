@@ -384,3 +384,99 @@ test("AutoTyper detects existing Canvas-mode SVG aria-label content on separate 
   assert.equal(insertMenuClickCount, 1, `Insert menu must be clicked once (no double toggle), got ${insertMenuClickCount}`);
   assert.equal(pageBreakClicked, true, "Must open Pemisah via ArrowRight/hover and click Pemisah halaman");
 });
+
+test("AutoTyper clicks child leaf 'Batas halaman' (not parent submenu) and never calls selectAll when font input is unfocused", async () => {
+  const existingPara = {
+    textContent: "Akhir Bab 1.",
+    scrollIntoView() {},
+    getBoundingClientRect: () => ({ left: 10, top: 10, right: 200, width: 190, height: 18 }),
+    dispatchEvent() {}
+  };
+  const env = setupAutoTyperEnv([existingPara]);
+
+  let menuOpen = false;
+  let submenuOpen = false;
+  let parentClickCount = 0;
+  let childClickCount = 0;
+  let selectAllCalledOutsideInput = false;
+
+  const makeMenu = (text, opts = {}) => {
+    const ls = {};
+    return {
+      textContent: text,
+      innerText: text,
+      style: { display: "block", visibility: "visible" },
+      getAttribute: (k) => (opts.attrs ? opts.attrs[k] ?? null : null),
+      closest: () => opts.menuContainer || null,
+      addEventListener(t, fn) { (ls[t] = ls[t] || []).push(fn); },
+      dispatchEvent(evt) {
+        (ls[evt.type] || []).forEach((fn) => fn(evt));
+        if (evt.type === "click") opts.onClick?.();
+        if (evt.type === "keydown" && evt.key === "ArrowRight") opts.onArrowRight?.();
+        return true;
+      },
+      click() {},
+      getBoundingClientRect: () => ({ left: 10, top: 10, width: 80, height: 20 })
+    };
+  };
+
+  const parentMenuContainer = { id: "insert-popup" };
+  const childMenuContainer = { id: "batas-submenu" };
+  const insertMenu = makeMenu("Sisipkan", { onClick: () => { menuOpen = true; } });
+  const batasParent = makeMenu("Batas halaman", {
+    attrs: { "aria-haspopup": "true" },
+    menuContainer: parentMenuContainer,
+    onClick: () => { parentClickCount++; },
+    onArrowRight: () => { submenuOpen = true; }
+  });
+  const batasLeaf = makeMenu("Batas halaman", {
+    menuContainer: childMenuContainer,
+    onClick: () => { childClickCount++; menuOpen = false; submenuOpen = false; }
+  });
+
+  const titleInput = { value: "Dokumen tanpa judul" };
+  const hiddenFontInput = {
+    value: "11",
+    focus() {}, // fails to acquire activeElement because hidden in collapsed toolbar
+    select() {},
+    dispatchEvent() {},
+    getAttribute: () => "11"
+  };
+
+  globalThis.document.activeElement = titleInput;
+  globalThis.document.execCommand = (cmd) => {
+    if (cmd === "selectAll" && globalThis.document.activeElement !== hiddenFontInput) {
+      selectAllCalledOutsideInput = true;
+    }
+    return true;
+  };
+  globalThis.document.getElementById = (id) => {
+    if (id === "docs-insert-menu") return insertMenu;
+    if (id === "fontSizeInputElement") return hiddenFontInput;
+    return null;
+  };
+  globalThis.document.querySelector = (sel) => (sel.includes("docs-insert-menu") ? insertMenu : null);
+  globalThis.document.querySelectorAll = (sel) => {
+    if (sel.includes("kix-paragraphrenderer") || sel.includes("kix-lineview")) return [existingPara];
+    if (sel.includes("menuitem")) {
+      if (submenuOpen) return [batasParent, batasLeaf];
+      if (menuOpen) return [batasParent];
+      return [];
+    }
+    return [];
+  };
+
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  await globalThis.AutoTyper.typeDraft("BAB 2 TINJAUAN PUSTAKA\n\nIsi bab dua.", {
+    targetPosition: "end",
+    isContinuation: true
+  });
+
+  assert.equal(selectAllCalledOutsideInput, false, "Must NOT run document.execCommand('selectAll') when fontSizeInputElement is not activeElement");
+  assert.equal(childClickCount, 1, "Must click leaf 'Batas halaman' inside child submenu");
+  assert.equal(parentClickCount, 0, "Must NOT click parent 'Batas halaman' as if it were the leaf action");
+  assert.equal(menuOpen, false, "Sisipkan menu must be closed after Page Break");
+});

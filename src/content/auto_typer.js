@@ -328,16 +328,21 @@
         const input = document.getElementById("fontSizeInputElement") ||
                       document.querySelector("#fontSizeSelect input, .docs-font-size-inc-dec-combobox input");
         if (!input) return false;
+        const st = window.getComputedStyle ? window.getComputedStyle(input) : input.style;
+        if (st && (st.display === "none" || st.visibility === "hidden")) return false;
 
         input.focus();
         if (typeof input.select === "function") {
           input.select();
         }
 
-        try {
-          document.execCommand("selectAll", false, null);
-          document.execCommand("insertText", false, String(targetPt));
-        } catch {}
+        // Hanya jalankan execCommand jika input benar-benar memegang activeElement (cegah memilih judul dokumen!)
+        if (document.activeElement === input) {
+          try {
+            document.execCommand("selectAll", false, null);
+            document.execCommand("insertText", false, String(targetPt));
+          } catch {}
+        }
 
         input.value = String(targetPt);
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -796,27 +801,31 @@
               return true;
             }
           };
-          const findMenuItem = (re) => {
+          const findMenuItem = (re, filterOpts = {}) => {
             const items = document.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='option']");
             for (const item of items) {
               if (!isMenuItemVisible(item)) continue;
+              if (filterOpts.excludeItem && item === filterOpts.excludeItem) continue;
+              if (filterOpts.requireLeaf && item.getAttribute?.("aria-haspopup") === "true") continue;
+              if (filterOpts.excludeContainer && item.closest?.("[role='menu'], .goog-menu") === filterOpts.excludeContainer) continue;
               const txt = (item.textContent || item.innerText || item.getAttribute("aria-label") || "").trim();
               if (re.test(txt)) return item;
             }
             return null;
           };
-          const waitMenu = async (re, maxMs = 600) => {
+          const waitMenu = async (re, maxMs = 600, filterOpts = {}) => {
             const start = Date.now();
             while (Date.now() - start <= maxMs) {
-              const m = findMenuItem(re);
+              const m = findMenuItem(re, filterOpts);
               if (m) return m;
               await new Promise((r) => setTimeout(r, 20));
             }
             return null;
           };
 
-          const breakMenu = await waitMenu(/^(?:break|pemisah|batas|jeda)\b|\b(?:break|pemisah)\b/i, 600);
+          const breakMenu = await waitMenu(/^(?:break|pemisah|batas(?:\s+halaman)?|jeda)\b|\b(?:break|pemisah|batas\s+halaman)\b/i, 600);
           if (breakMenu) {
+            const parentMenuContainer = breakMenu.closest?.("[role='menu'], .goog-menu") || null;
             try {
               const rect = breakMenu.getBoundingClientRect ? breakMenu.getBoundingClientRect() : { left: 10, top: 10, width: 40, height: 20 };
               const mOpts = { bubbles: true, cancelable: true, view: window, clientX: rect.left + 10, clientY: rect.top + 8 };
@@ -828,10 +837,11 @@
               breakMenu.dispatchEvent(new KeyboardEvent("keyup", rightOpts));
             } catch {}
 
-            let pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 300);
+            const leafFilter = { excludeItem: breakMenu, requireLeaf: true, excludeContainer: parentMenuContainer };
+            let pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 350, leafFilter);
             if (!pageBreakItem) {
               this.triggerSingleMenuClick(breakMenu);
-              pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 400);
+              pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 400, leafFilter);
             }
             if (pageBreakItem) {
               this.triggerSingleMenuClick(pageBreakItem);
@@ -1345,64 +1355,70 @@
       this.pauseRequested = false;
       this.abortRequested = false;
 
-      if (document.activeElement && typeof document.activeElement.blur === "function") {
-        document.activeElement.blur();
-      }
+      try {
+        if (document.activeElement && typeof document.activeElement.blur === "function") {
+          document.activeElement.blur();
+        }
 
-      this.focusEditor();
+        this.focusEditor();
 
-      let target = this.getEditorTarget();
-      let iframe = this.getEditorIframe();
-      if (!target) {
+        let target = this.getEditorTarget();
+        let iframe = this.getEditorIframe();
+        if (!target) {
+          this.isTyping = false;
+          if (options.onError) options.onError("Target editor Google Docs tidak ditemukan.");
+          return false;
+        }
+
+        const cleanText = this.cleanMarkdownForDocs(rawText);
+        const paragraphs = this.splitIntoParagraphs(cleanText);
+        const total = paragraphs.length;
+
+        if (total === 0) {
+          this.isTyping = false;
+          if (options.onComplete) options.onComplete();
+          return true;
+        }
+
+        const hasExistingDocContent = this.hasExistingDocumentContent();
+        const cursorOnEmptyTrailingPage = this.isCursorOnEmptyTrailingPage();
+
+        // SMART POSITIONING PROTOCOL:
+        if (options.targetSection && CursorNavigator) {
+          await CursorNavigator.moveToSection(options.targetSection);
+        } else if (options.targetPosition === "end" || options.isContinuation || options.targetPosition !== "cursor") {
+          if (CursorNavigator) {
+            await CursorNavigator.ensureContinuationPosition();
+          }
+        }
+
+        target = this.getEditorTarget();
+        iframe = this.getEditorIframe();
+
+        // Standarisasi awal naskah: Kalibrasi ke 12pt, unbold, dan Rata Kanan-Kiri (Justify)
+        await this.calibrateTo12(target, iframe);
+
+        // Inisialisasi konteks pengetikan draf untuk mendukung jeda & lanjutkan (pause/resume)
+        this.currentDraftContext = {
+          paragraphs,
+          currentIndex: 0,
+          inTocBlock: false,
+          hasExistingDocContent,
+          cursorOnEmptyTrailingPage,
+          lastInsertedWasPageBreak: false,
+          hasContentSinceBreak: false,
+          prevWasDocTitle: false,
+          options
+        };
+
+        return await this.runDraftLoop(this.currentDraftContext);
+      } catch (err) {
         this.isTyping = false;
-        if (options.onError) options.onError("Target editor Google Docs tidak ditemukan.");
+        this.isPaused = false;
+        this.currentDraftContext = null;
+        if (options.onError) options.onError(err?.message || String(err));
         return false;
       }
-
-      const cleanText = this.cleanMarkdownForDocs(rawText);
-      const paragraphs = this.splitIntoParagraphs(cleanText);
-      const total = paragraphs.length;
-
-      if (total === 0) {
-        this.isTyping = false;
-        if (options.onComplete) options.onComplete();
-        return true;
-      }
-
-      const hasExistingDocContent = this.hasExistingDocumentContent();
-      const cursorOnEmptyTrailingPage = this.isCursorOnEmptyTrailingPage();
-
-      // SMART POSITIONING PROTOCOL:
-      // Pastikan pengetikan kelanjutan draf diarahkan ke tempat yang tepat (akhir dokumen / target section),
-      // BUKAN di posisi acak tempat pointer mouse pengguna diklik.
-      if (options.targetSection && CursorNavigator) {
-        await CursorNavigator.moveToSection(options.targetSection);
-      } else if (options.targetPosition === "end" || options.isContinuation || options.targetPosition !== "cursor") {
-        if (CursorNavigator) {
-          await CursorNavigator.ensureContinuationPosition();
-        }
-      }
-
-      target = this.getEditorTarget();
-      iframe = this.getEditorIframe();
-
-      // Standarisasi awal naskah: Kalibrasi ke 12pt, unbold, dan Rata Kanan-Kiri (Justify)
-      await this.calibrateTo12(target, iframe);
-
-      // Inisialisasi konteks pengetikan draf untuk mendukung jeda & lanjutkan (pause/resume)
-      this.currentDraftContext = {
-        paragraphs,
-        currentIndex: 0,
-        inTocBlock: false,
-        hasExistingDocContent,
-        cursorOnEmptyTrailingPage,
-        lastInsertedWasPageBreak: false,
-        hasContentSinceBreak: false,
-        prevWasDocTitle: false,
-        options
-      };
-
-      return this.runDraftLoop(this.currentDraftContext);
     },
 
     /**

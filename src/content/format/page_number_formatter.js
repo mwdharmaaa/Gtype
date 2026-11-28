@@ -127,7 +127,7 @@
       h.dispatchEditorShortcut("Enter", "Enter", 13, { ctrlKey: true });
       return { success: true };
     }
-    const opened = await openInsertSubmenu([/^break$/i, /^pemisah$/i, /^batas$/i, /\bbreak\b|\bpemisah\b/i]);
+    const opened = await openInsertSubmenu([/^break$/i, /^pemisah$/i, /^batas(?:\s+halaman)?$/i, /\bbreak\b|\bpemisah\b|\bbatas\s+halaman\b/i]);
     if (!opened) return { success: false, error: "Insert > Break menu not found." };
     const re = breakType === "section_continuous"
       ? [/continuous|berkelanjutan/i]
