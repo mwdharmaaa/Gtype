@@ -176,6 +176,9 @@
     async setBold(shouldBeBold, target = null, iframe = null) {
       try {
         const targetBool = Boolean(shouldBeBold);
+        if (this.currentBold === targetBool) {
+          return targetBool;
+        }
         const boldBtn = document.getElementById("boldButton") ||
                         document.querySelector("#boldButton, [aria-label*='Tebal (Ctrl+B)'], [aria-label*='Bold (Ctrl+B)'], [aria-label*='Tebal'], [aria-label*='Bold']");
 
@@ -429,12 +432,18 @@
       const cur = (this.currentFontSize && !isNaN(this.currentFontSize)) ? this.currentFontSize : actualNow;
       const diff = tgtPt - cur;
 
-      // 2. Jalankan Direct Input ke input box Docs
+      // 2. Jalankan Direct Input ke input box Docs secara sinkron tanpa jeda paksa
       this.setDirectFontSizeInput(tgtPt);
-      await new Promise((r) => setTimeout(r, 25));
 
       const afterDirect = this.getActualFontSize();
       if (afterDirect === tgtPt) {
+        this.currentFontSize = tgtPt;
+        this.focusEditor();
+        return tgtPt;
+      }
+
+      await new Promise((r) => setTimeout(r, 5));
+      if (this.getActualFontSize() === tgtPt) {
         this.currentFontSize = tgtPt;
         this.focusEditor();
         return tgtPt;
@@ -862,13 +871,43 @@
         ifr = this.getEditorIframe();
       }
 
-      const chars = Array.from(text);
-      const len = chars.length;
+      const len = text.length;
+      const ifrDoc = ifr && ifr.contentDocument ? ifr.contentDocument : null;
       for (let c = 0; c < len; c++) {
         if (this.abortRequested) break;
-        this.insertChar(chars[c], tgt, ifr);
+        const ch = text[c];
+        if (ch === "\n" || ch === "\r" || ch === "\t") {
+          this.insertChar(ch, tgt, ifr);
+          continue;
+        }
+        this.insertCharFast(ch, tgt, ifrDoc);
       }
       return true;
+    },
+
+    insertCharFast(ch, tgt, ifrDoc) {
+      if (!tgt) return false;
+      try {
+        const charCode = ch.charCodeAt(0);
+        let code = "";
+        if (charCode >= 65 && charCode <= 90) code = "Key" + ch;
+        else if (charCode >= 97 && charCode <= 122) code = "Key" + ch.toUpperCase();
+        else if (charCode >= 48 && charCode <= 57) code = "Digit" + ch;
+        else if (charCode === 32 || charCode === 160) code = "Space";
+
+        tgt.dispatchEvent(new KeyboardEvent("keydown", { key: ch, code, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
+        tgt.dispatchEvent(new KeyboardEvent("keypress", { key: ch, code, charCode, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
+        tgt.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: ch, bubbles: true, cancelable: true, composed: true }));
+        if (ifrDoc) {
+          try { ifrDoc.execCommand("insertText", false, ch); } catch {}
+        }
+        tgt.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: ch, bubbles: true, cancelable: false, composed: true }));
+        tgt.dispatchEvent(new KeyboardEvent("keyup", { key: ch, code, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
+        return true;
+      } catch (err) {
+        console.warn("[AutoTyper] insertCharFast failed:", err);
+        return false;
+      }
     },
 
     insertChar(ch, target = null, iframe = null) {
@@ -1163,8 +1202,6 @@
       }
 
       this.focusEditor();
-      await new Promise((res) => setTimeout(res, 30));
-      this.focusEditor();
 
       let target = this.getEditorTarget();
       let iframe = this.getEditorIframe();
@@ -1191,11 +1228,9 @@
       // BUKAN di posisi acak tempat pointer mouse pengguna diklik.
       if (options.targetSection && CursorNavigator) {
         await CursorNavigator.moveToSection(options.targetSection);
-        await new Promise((r) => setTimeout(r, 60));
       } else if (options.targetPosition === "end" || options.isContinuation || options.targetPosition !== "cursor") {
         if (CursorNavigator) {
           await CursorNavigator.ensureContinuationPosition();
-          await new Promise((r) => setTimeout(r, 60));
         }
       }
 
@@ -1231,6 +1266,7 @@
 
       let target = this.getEditorTarget();
       let iframe = this.getEditorIframe();
+      this.dismissSpellPopup();
 
       for (let i = ctx.currentIndex; i < total; i++) {
         // 1. Cek pembatalan total
@@ -1261,21 +1297,18 @@
           return false;
         }
 
-        // Re-focus dan ambil target editor mutakhir sebelum memproses alinea.
-        // Sangat krusial saat teks melintasi batas halaman (page break / pagination)
-        // di mana kanvas Docs mereposisi atau mendetach node target sebelumnya.
-        this.focusEditor();
-        target = this.getEditorTarget();
-        iframe = this.getEditorIframe();
+        // Re-focus dan refresh target HANYA jika node editor terdetach oleh pagination Docs
+        if (!target || !target.isConnected) {
+          this.focusEditor();
+          target = this.getEditorTarget();
+          iframe = this.getEditorIframe();
+        }
 
         const block = paragraphs[i].trim();
         if (!block) {
           ctx.currentIndex = i + 1;
           continue;
         }
-
-        // Tutup jika ada popup spellcheck yang muncul
-        this.dismissSpellPopup();
 
         // Deteksi status blok Daftar Isi
         if (/^DAFTAR\s+ISI/i.test(block)) {
@@ -1289,7 +1322,7 @@
 
         if (this.shouldInsertChapterPageBreak(ctx, i, hInfo, block, isTocLine)) {
           this.insertPageBreak(target, iframe);
-          await new Promise((r) => setTimeout(r, 40));
+          await new Promise((r) => setTimeout(r, 10));
           this.focusEditor();
           target = this.getEditorTarget();
           iframe = this.getEditorIframe();
@@ -1406,9 +1439,10 @@
           });
         }
 
-        // Jeda sangat singkat (15 ms) antar alinea agar Google Docs mereflow layout
-        // dan event loop browser dapat menangkap interaksi klik jeda (pause) pengguna
-        await new Promise((res) => setTimeout(res, 15));
+        // Yield event loop 0ms setiap 10 alinea agar UI tetap responsif untuk tombol jeda
+        if (i % 10 === 9 && i + 1 < total) {
+          await new Promise((res) => setTimeout(res, 0));
+        }
       }
 
       this.isTyping = false;
@@ -1622,7 +1656,7 @@
     async ensureContinuationPosition() {
       AutoTyper.focusEditor();
       await this.moveToBottom();
-      await new Promise((r) => setTimeout(r, 60));
+      await new Promise((r) => setTimeout(r, 10));
 
       const tgt = this.getEditorTarget();
       const ifr = this.getEditorIframe();
@@ -1635,7 +1669,7 @@
 
       if (hasText) {
         AutoTyper.insertNewline(tgt, ifr);
-        await new Promise((r) => setTimeout(r, 50));
+        await new Promise((r) => setTimeout(r, 5));
       }
 
       AutoTyper.focusEditor();

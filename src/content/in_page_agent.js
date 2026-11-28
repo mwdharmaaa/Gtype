@@ -698,7 +698,7 @@
     }
 
     if (window.AutoTyper) {
-      setTimeout(() => {
+      queueMicrotask(() => {
         window.AutoTyper.typeDraft(cleanContent, {
           targetPosition: targetPosition || "end",
           isContinuation: true,
@@ -749,7 +749,7 @@
             statusText.textContent = "Pengetikan dihentikan.";
           }
         });
-      }, 50);
+      });
     } else {
       isTypingInProgress = false;
       dockNav.classList.remove("typing");
