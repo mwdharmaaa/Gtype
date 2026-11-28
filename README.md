@@ -6,7 +6,7 @@ AI assistant modeled after the official Google Workspace **Ask Gemini** & **Help
 
 - **Ask Gemini Conversational Side Panel**: Ask questions about your active document, draft new sections, summarize findings, or polish prose.
 - **Autonomous Typing (Protokol: Langsung Selesai Satu Draf)**: Adopts the *Instant Whole Draft* protocol where document drafts are injected into Google Docs in a single pass (see [TYPING_PROTOCOL.md](TYPING_PROTOCOL.md)).
-- **Live AI Format Engineering (`DocsFormatter`)**: Beyond writing text, GTyipe AI outputs structured `<<<FORMAT_AKSI>>>` action plans to directly modify Google Docs font family, font size, page margins (cm/inches auto-detection), paper size (`A4`, `Letter`, `Legal`, `F4`), orientation (`portrait`, `landscape`), line spacing (`1.0`, `1.15`, `1.5`, `2.0`), paragraph alignment, bold/italic/underline/strikethrough, headings, indentation, clear formatting, native page numbering (`insertPageNumbers`, `removePageNumbers`), page/section breaks (`insertBreak`), and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
+- **Live AI Format Engineering (`DocsFormatter`)**: Beyond writing text, GTyipe AI outputs structured `<<<FORMAT_AKSI>>>` action plans to directly modify Google Docs font family, font size, page margins (cm/inches auto-detection), paper size (`A4`, `Letter`, `Legal`, `F4`), orientation (`portrait`, `landscape`), line spacing (`1.0`, `1.15`, `1.5`, `2.0`), paragraph spacing (`removeBefore`/`removeAfter`/`spaceBeforePt`/`spaceAfterPt`), paragraph alignment, bold/italic/underline/strikethrough, text/highlight colors, headings, indentation options (`firstLineCm`, `hangingCm`), bulleted/numbered lists, clear formatting, Find & Replace (`findAndReplace` + one-click PUEBI auto-fix), targeted section/heading formatting (`formatByTarget`), native tables (`insertTable`), native Table of Contents (`insertTableOfContents`), custom header/footer text (`setHeaderFooterText`), native page numbering (`insertPageNumbers`, `removePageNumbers`), page/section breaks (`insertBreak`), and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
 - **In-Page "Help Me Write" Pill (`Alt+G`)**: A floating Gemini sparkle pill on Google Docs that pops up an inline prompt bar to generate drafts at your cursor.
 - **Doc Context Awareness**: Automatically reads the document title and current user selection to tailor answers.
 - **Instant Refine Actions**: Refine any generated response with single-click actions: *Persingkat*, *Perluas*, *Lebih Formal*, *Jadikan Poin*, and *Koreksi PUEBI*.
@@ -22,13 +22,17 @@ docs-paper-copilot/
 ├── src/
 │   ├── shared/
 │   │   ├── format_presets.js       # Academic presets, aliases, and margin parsers
+│   │   ├── format_protocol_ext.js  # Extended format action normalizers and labels
 │   │   └── format_protocol.js      # <<<FORMAT_AKSI>>> parser and action normalizer
 │   ├── content/
 │   │   ├── format/
-│   │   │   ├── docs_dom_helpers.js     # Google Docs DOM/menu/shortcut helpers
-│   │   │   ├── page_setup_formatter.js # Page Setup margins, paper size, orientation
-│   │   │   ├── typography_formatter.js # Font family, size, spacing, align, styles
-│   │   │   └── page_number_formatter.js# Native page numbering and page/section breaks
+│   │   │   ├── docs_dom_helpers.js         # Google Docs DOM/menu/shortcut helpers
+│   │   │   ├── page_setup_formatter.js     # Page Setup margins, paper size, orientation
+│   │   │   ├── typography_formatter.js     # Font family, size, spacing, align, styles
+│   │   │   ├── page_number_formatter.js    # Native page numbering and page/section breaks
+│   │   │   ├── find_replace_formatter.js   # Find & replace, PUEBI auto-fix, targeted format
+│   │   │   ├── advanced_layout_formatter.js# Indentation options, lists, spacing, colors
+│   │   │   └── structure_inserter.js       # Native tables, native TOC, header/footer text
 │   │   ├── docs_formatter.js       # Format action orchestrator (window.DocsFormatter)
 │   │   ├── auto_typer.js           # Instant draft injection and typography engine
 │   │   ├── docs_observer.js        # Document metadata & selection reader

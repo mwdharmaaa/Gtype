@@ -12,12 +12,16 @@ test -f icons/icon16.png || { echo "[x] Missing icon16.png"; exit 1; }
 test -f icons/icon48.png || { echo "[x] Missing icon48.png"; exit 1; }
 test -f icons/icon128.png || { echo "[x] Missing icon128.png"; exit 1; }
 test -f src/shared/format_presets.js || { echo "[x] Missing format_presets.js"; exit 1; }
+test -f src/shared/format_protocol_ext.js || { echo "[x] Missing format_protocol_ext.js"; exit 1; }
 test -f src/shared/format_protocol.js || { echo "[x] Missing format_protocol.js"; exit 1; }
 test -f src/content/auto_typer.js || { echo "[x] Missing auto_typer.js"; exit 1; }
 test -f src/content/format/docs_dom_helpers.js || { echo "[x] Missing docs_dom_helpers.js"; exit 1; }
 test -f src/content/format/page_setup_formatter.js || { echo "[x] Missing page_setup_formatter.js"; exit 1; }
 test -f src/content/format/typography_formatter.js || { echo "[x] Missing typography_formatter.js"; exit 1; }
 test -f src/content/format/page_number_formatter.js || { echo "[x] Missing page_number_formatter.js"; exit 1; }
+test -f src/content/format/find_replace_formatter.js || { echo "[x] Missing find_replace_formatter.js"; exit 1; }
+test -f src/content/format/advanced_layout_formatter.js || { echo "[x] Missing advanced_layout_formatter.js"; exit 1; }
+test -f src/content/format/structure_inserter.js || { echo "[x] Missing structure_inserter.js"; exit 1; }
 test -f src/content/docs_formatter.js || { echo "[x] Missing docs_formatter.js"; exit 1; }
 test -f src/content/page_learner.js || { echo "[x] Missing page_learner.js"; exit 1; }
 test -f src/content/in_page_agent.css || { echo "[x] Missing in_page_agent.css"; exit 1; }
@@ -38,9 +42,9 @@ test -f src/sidepanel/action_handlers.js || { echo "[x] Missing action_handlers.
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --cpus="1.0" --memory="512m" \
     -v "$(pwd):/workspace:ro" -w /workspace node:22-bookworm \
-    node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
+    node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
 elif command -v node >/dev/null 2>&1; then
-  node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
+  node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
 fi
 
 echo "=========================================================="
