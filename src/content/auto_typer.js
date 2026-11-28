@@ -440,18 +440,14 @@
       const cur = (this.currentFontSize && !isNaN(this.currentFontSize)) ? this.currentFontSize : actualNow;
       const diff = tgtPt - cur;
 
-      // 2. Jalankan Direct Input ke input box Docs secara sinkron tanpa jeda paksa
-      this.setDirectFontSizeInput(tgtPt);
+      // 2. Jalankan Direct Input ke input box Docs lalu beri jeda singkat agar Google Docs commit Enter
+      const directSent = this.setDirectFontSizeInput(tgtPt);
+      if (directSent) {
+        await new Promise((r) => setTimeout(r, 12));
+      }
 
       const afterDirect = this.getActualFontSize();
       if (afterDirect === tgtPt) {
-        this.currentFontSize = tgtPt;
-        this.focusEditor();
-        return tgtPt;
-      }
-
-      await new Promise((r) => setTimeout(r, 5));
-      if (this.getActualFontSize() === tgtPt) {
         this.currentFontSize = tgtPt;
         this.focusEditor();
         return tgtPt;
@@ -560,6 +556,7 @@
       };
 
       // 1. Coba klik tombol toolbar perataan jika ada
+      let clickedToolbarBtn = false;
       try {
         let btn = null;
         for (const sel of config.btnSelectors) {
@@ -574,6 +571,7 @@
             btn.classList.contains("docs-material-button-checked");
           if (!isChecked) {
             this.clickElement(btn);
+            clickedToolbarBtn = true;
           }
         }
       } catch {}
@@ -606,6 +604,9 @@
         } catch {}
       }
 
+      if (clickedToolbarBtn) {
+        this.focusEditor();
+      }
       this.currentAlign = align;
       return true;
     },
@@ -713,25 +714,27 @@
           composed: true
         }));
 
-        tgt.dispatchEvent(new InputEvent("beforeinput", {
-          inputType: "insertParagraph",
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-
+        let nativeParagraph = false;
         if (ifr && ifr.contentDocument) {
           try {
-            ifr.contentDocument.execCommand("insertParagraph", false);
+            nativeParagraph = Boolean(ifr.contentDocument.execCommand("insertParagraph", false));
           } catch {}
         }
 
-        tgt.dispatchEvent(new InputEvent("input", {
-          inputType: "insertParagraph",
-          bubbles: true,
-          cancelable: false,
-          composed: true
-        }));
+        if (!nativeParagraph) {
+          tgt.dispatchEvent(new InputEvent("beforeinput", {
+            inputType: "insertParagraph",
+            bubbles: true,
+            cancelable: true,
+            composed: true
+          }));
+          tgt.dispatchEvent(new InputEvent("input", {
+            inputType: "insertParagraph",
+            bubbles: true,
+            cancelable: false,
+            composed: true
+          }));
+        }
 
         tgt.dispatchEvent(new KeyboardEvent("keyup", {
           key: "Enter",
@@ -928,27 +931,29 @@
           composed: true
         }));
 
-        tgt.dispatchEvent(new InputEvent("beforeinput", {
-          inputType: "insertText",
-          data: "\t",
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-
+        let nativeTab = false;
         if (ifr && ifr.contentDocument) {
           try {
-            ifr.contentDocument.execCommand("insertText", false, "\t");
+            nativeTab = Boolean(ifr.contentDocument.execCommand("insertText", false, "\t"));
           } catch {}
         }
 
-        tgt.dispatchEvent(new InputEvent("input", {
-          inputType: "insertText",
-          data: "\t",
-          bubbles: true,
-          cancelable: false,
-          composed: true
-        }));
+        if (!nativeTab) {
+          tgt.dispatchEvent(new InputEvent("beforeinput", {
+            inputType: "insertText",
+            data: "\t",
+            bubbles: true,
+            cancelable: true,
+            composed: true
+          }));
+          tgt.dispatchEvent(new InputEvent("input", {
+            inputType: "insertText",
+            data: "\t",
+            bubbles: true,
+            cancelable: false,
+            composed: true
+          }));
+        }
 
         tgt.dispatchEvent(new KeyboardEvent("keyup", {
           key: "Tab",
@@ -973,6 +978,62 @@
      * secara synchronous murni tanpa per-character setTimeout sehingga seluruh alinea
      * muncul secara instan dalam 1 render frame.
      */
+    resolveKeyDescriptor(ch) {
+      const charCode = ch.charCodeAt(0);
+      if (charCode >= 65 && charCode <= 90) {
+        return { code: "Key" + ch, keyCode: charCode, shiftKey: true, charCode };
+      }
+      if (charCode >= 97 && charCode <= 122) {
+        return { code: "Key" + ch.toUpperCase(), keyCode: charCode - 32, shiftKey: false, charCode };
+      }
+      if (charCode >= 48 && charCode <= 57) {
+        return { code: "Digit" + ch, keyCode: charCode, shiftKey: false, charCode };
+      }
+      if (charCode === 32 || charCode === 160) {
+        return { code: "Space", keyCode: 32, shiftKey: false, charCode: 32 };
+      }
+      const punctuationMap = {
+        ".": { code: "Period", keyCode: 190, shiftKey: false },
+        ">": { code: "Period", keyCode: 190, shiftKey: true },
+        ",": { code: "Comma", keyCode: 188, shiftKey: false },
+        "<": { code: "Comma", keyCode: 188, shiftKey: true },
+        "-": { code: "Minus", keyCode: 189, shiftKey: false },
+        "_": { code: "Minus", keyCode: 189, shiftKey: true },
+        "=": { code: "Equal", keyCode: 187, shiftKey: false },
+        "+": { code: "Equal", keyCode: 187, shiftKey: true },
+        "/": { code: "Slash", keyCode: 191, shiftKey: false },
+        "?": { code: "Slash", keyCode: 191, shiftKey: true },
+        ";": { code: "Semicolon", keyCode: 186, shiftKey: false },
+        ":": { code: "Semicolon", keyCode: 186, shiftKey: true },
+        "'": { code: "Quote", keyCode: 222, shiftKey: false },
+        '"': { code: "Quote", keyCode: 222, shiftKey: true },
+        "[": { code: "BracketLeft", keyCode: 219, shiftKey: false },
+        "{": { code: "BracketLeft", keyCode: 219, shiftKey: true },
+        "]": { code: "BracketRight", keyCode: 221, shiftKey: false },
+        "}": { code: "BracketRight", keyCode: 221, shiftKey: true },
+        "\\": { code: "Backslash", keyCode: 220, shiftKey: false },
+        "|": { code: "Backslash", keyCode: 220, shiftKey: true },
+        "`": { code: "Backquote", keyCode: 192, shiftKey: false },
+        "~": { code: "Backquote", keyCode: 192, shiftKey: true },
+        "!": { code: "Digit1", keyCode: 49, shiftKey: true },
+        "@": { code: "Digit2", keyCode: 50, shiftKey: true },
+        "#": { code: "Digit3", keyCode: 51, shiftKey: true },
+        "$": { code: "Digit4", keyCode: 52, shiftKey: true },
+        "%": { code: "Digit5", keyCode: 53, shiftKey: true },
+        "^": { code: "Digit6", keyCode: 54, shiftKey: true },
+        "&": { code: "Digit7", keyCode: 55, shiftKey: true },
+        "*": { code: "Digit8", keyCode: 56, shiftKey: true },
+        "(": { code: "Digit9", keyCode: 57, shiftKey: true },
+        ")": { code: "Digit0", keyCode: 48, shiftKey: true }
+      };
+      const mapped = punctuationMap[ch];
+      if (mapped) {
+        return { ...mapped, charCode };
+      }
+      // Fallback aman untuk karakter non-ASCII: keyCode 229 (Process/IME), hindari 33..46
+      return { code: "", keyCode: 229, shiftKey: false, charCode };
+    },
+
     async typeText(text, target = null, iframe = null) {
       if (!text || typeof text !== "string") return true;
 
@@ -985,18 +1046,29 @@
       }
 
       const chars = Array.from(text);
-      const ifrDoc = ifr && ifr.contentDocument ? ifr.contentDocument : null;
+      let ifrDoc = ifr && ifr.contentDocument ? ifr.contentDocument : null;
       for (let c = 0; c < chars.length; c++) {
         if (this.abortRequested) break;
         const ch = chars[c];
         if (ch === "\n" || ch === "\r" || ch === "\t") {
           this.insertChar(ch, tgt, ifr);
         } else {
-          this.insertCharFast(ch, tgt, ifrDoc);
+          const res = this.insertCharFast(ch, tgt, ifrDoc);
+          if (res && res.refreshed) {
+            tgt = res.tgt || tgt;
+            ifr = this.getEditorIframe() || ifr;
+            ifrDoc = res.ifrDoc || ifrDoc;
+          }
         }
-        // Beri napas event loop tiap 200 karakter agar Kix OT reconciler & UI browser tetap responsif
-        if (c > 0 && c % 200 === 0 && c + 1 < chars.length) {
+        // Beri napas event loop tiap 120 karakter dan pulihkan selection iframe jika di-flush Kix
+        if (c > 0 && c % 120 === 0 && c + 1 < chars.length) {
           await new Promise((r) => setTimeout(r, 0));
+          if (!tgt || !tgt.isConnected || ifrDoc?.getSelection?.()?.rangeCount === 0) {
+            this.focusEditor();
+            tgt = this.getEditorTarget();
+            ifr = this.getEditorIframe();
+            ifrDoc = ifr && ifr.contentDocument ? ifr.contentDocument : null;
+          }
         }
       }
       return true;
@@ -1005,25 +1077,31 @@
     insertCharFast(ch, tgt, ifrDoc) {
       if (!tgt) return false;
       try {
-        const charCode = ch.charCodeAt(0);
-        let code = "";
-        if (charCode >= 65 && charCode <= 90) code = "Key" + ch;
-        else if (charCode >= 97 && charCode <= 122) code = "Key" + ch.toUpperCase();
-        else if (charCode >= 48 && charCode <= 57) code = "Digit" + ch;
-        else if (charCode === 32 || charCode === 160) code = "Space";
+        const kd = this.resolveKeyDescriptor(ch);
+        let activeTgt = tgt;
+        let activeIfrDoc = ifrDoc;
+        let refreshed = false;
 
-        tgt.dispatchEvent(new KeyboardEvent("keydown", { key: ch, code, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
-        tgt.dispatchEvent(new KeyboardEvent("keypress", { key: ch, code, charCode, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
+        activeTgt.dispatchEvent(new KeyboardEvent("keydown", { key: ch, code: kd.code, keyCode: kd.keyCode, which: kd.keyCode, shiftKey: kd.shiftKey, bubbles: true, cancelable: true, composed: true }));
+        activeTgt.dispatchEvent(new KeyboardEvent("keypress", { key: ch, code: kd.code, charCode: kd.charCode, keyCode: kd.charCode, which: kd.charCode, shiftKey: kd.shiftKey, bubbles: true, cancelable: true, composed: true }));
+
         let nativeInserted = false;
-        if (ifrDoc) {
-          try { nativeInserted = Boolean(ifrDoc.execCommand("insertText", false, ch)); } catch {}
+        if (activeIfrDoc) {
+          try { nativeInserted = Boolean(activeIfrDoc.execCommand("insertText", false, ch)); } catch {}
+          if (!nativeInserted) {
+            this.focusEditor();
+            activeTgt = this.getEditorTarget() || activeTgt;
+            activeIfrDoc = this.getEditorIframe()?.contentDocument || activeIfrDoc;
+            refreshed = true;
+            try { nativeInserted = Boolean(activeIfrDoc?.execCommand("insertText", false, ch)); } catch {}
+          }
         }
         if (!nativeInserted) {
-          tgt.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: ch, bubbles: true, cancelable: true, composed: true }));
-          tgt.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: ch, bubbles: true, cancelable: false, composed: true }));
+          activeTgt.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: ch, bubbles: true, cancelable: true, composed: true }));
+          activeTgt.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: ch, bubbles: true, cancelable: false, composed: true }));
         }
-        tgt.dispatchEvent(new KeyboardEvent("keyup", { key: ch, code, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
-        return true;
+        activeTgt.dispatchEvent(new KeyboardEvent("keyup", { key: ch, code: kd.code, keyCode: kd.keyCode, which: kd.keyCode, shiftKey: kd.shiftKey, bubbles: true, cancelable: true, composed: true }));
+        return refreshed ? { ok: true, refreshed: true, tgt: activeTgt, ifrDoc: activeIfrDoc } : true;
       } catch (err) {
         console.warn("[AutoTyper] insertCharFast failed:", err);
         return false;
@@ -1037,77 +1115,10 @@
       if (ch === "\t") {
         return this.insertTab(target, iframe);
       }
-
       const tgt = target || this.getEditorTarget();
       const ifr = iframe || this.getEditorIframe();
-      if (!tgt) return false;
-
-      try {
-        const charCode = ch.charCodeAt(0);
-        let code = "";
-        if (ch >= "A" && ch <= "Z") code = "Key" + ch;
-        else if (ch >= "a" && ch <= "z") code = "Key" + ch.toUpperCase();
-        else if (ch >= "0" && ch <= "9") code = "Digit" + ch;
-        else if (ch === " " || ch === "\u00A0") code = "Space";
-
-        tgt.dispatchEvent(new KeyboardEvent("keydown", {
-          key: ch,
-          code: code,
-          keyCode: charCode,
-          which: charCode,
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-
-        tgt.dispatchEvent(new KeyboardEvent("keypress", {
-          key: ch,
-          code: code,
-          charCode: charCode,
-          keyCode: charCode,
-          which: charCode,
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-
-        tgt.dispatchEvent(new InputEvent("beforeinput", {
-          inputType: "insertText",
-          data: ch,
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-
-        if (ifr && ifr.contentDocument) {
-          try {
-            ifr.contentDocument.execCommand("insertText", false, ch);
-          } catch {}
-        }
-
-        tgt.dispatchEvent(new InputEvent("input", {
-          inputType: "insertText",
-          data: ch,
-          bubbles: true,
-          cancelable: false,
-          composed: true
-        }));
-
-        tgt.dispatchEvent(new KeyboardEvent("keyup", {
-          key: ch,
-          code: code,
-          keyCode: charCode,
-          which: charCode,
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-
-        return true;
-      } catch (err) {
-        console.warn("[AutoTyper] insertChar failed:", err);
-        return false;
-      }
+      const ifrDoc = ifr && ifr.contentDocument ? ifr.contentDocument : null;
+      return Boolean(this.insertCharFast(ch, tgt, ifrDoc));
     },
 
     isChapterHeadingText(text) {
@@ -1672,9 +1683,9 @@
           });
         }
 
-        // Yield event loop antar alinea selesai agar Kix reconciler & Google Drive save flush bersih
+        // Yield event loop singkat antar alinea agar Kix reconciler & Google Drive save flush bersih
         if (i + 1 < total) {
-          await new Promise((res) => setTimeout(res, 0));
+          await new Promise((res) => setTimeout(res, 2));
         }
       }
 

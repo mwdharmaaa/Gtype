@@ -159,3 +159,72 @@ test("DocsUiDriver.searchMenuAndRun rejects broad [aria-label*='Menu'] matches a
   assert.equal(wrongButtonClicked, false, "Must not click generic [aria-label*='Menu'] buttons");
   assert.equal(res.success, false, "Must report failure honestly when omnibox input does not appear");
 });
+
+test("AutoTyper maps punctuation keyCodes safely on keydown/keyup, recovers iframe selection after mid-paragraph flush, and avoids duplicate newline/tab input events", async () => {
+  const keydownCodes = [];
+  const dupInputEvents = [];
+  let inserted = "";
+  let charCounter = 0;
+
+  const selObj = {
+    rangeCount: 1,
+    removeAllRanges() { this.rangeCount = 0; },
+    addRange() { this.rangeCount = 1; }
+  };
+  const target = {
+    isConnected: true,
+    focus() {},
+    dispatchEvent(e) {
+      if (e.type === "keydown") keydownCodes.push({ key: e.key, keyCode: e.keyCode });
+      if (e.type === "beforeinput" || e.type === "input") dupInputEvents.push(e.type);
+      return true;
+    }
+  };
+  const ifrDoc = {
+    body: target,
+    getSelection: () => selObj,
+    createRange: () => ({ selectNodeContents() {}, collapse() {} }),
+    execCommand(cmd, _ui, val) {
+      if (cmd === "insertText" && typeof val === "string") {
+        // Simulate Kix clearing iframe selection after 210 chars; execCommand fails until selection restored
+        charCounter += 1;
+        if (charCounter === 210) selObj.rangeCount = 0;
+        if (selObj.rangeCount === 0) return false;
+        inserted += val;
+        return true;
+      }
+      if (cmd === "insertParagraph") return true;
+      return true;
+    },
+    querySelector: () => target
+  };
+  const iframe = { contentDocument: ifrDoc, contentWindow: { focus() {} } };
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.InputEvent = class extends globalThis.Event {};
+  globalThis.document = {
+    activeElement: target,
+    body: target,
+    querySelector: (sel) => (sel.includes("texteventtarget") ? iframe : target),
+    querySelectorAll: () => []
+  };
+
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  const sample = "Domestikasi ikan koi (Cyprinus rubrofuscus) - penelitian ke-19, 100% berhasil! 'Kutipan' & \"uji\". " + "x".repeat(250);
+  await globalThis.AutoTyper.typeText(sample, target, iframe);
+
+  const dangerousKeyCodes = new Set([33, 34, 35, 36, 37, 38, 39, 40, 45, 46]);
+  const badKeydowns = keydownCodes.filter((k) => dangerousKeyCodes.has(k.keyCode));
+  assert.equal(badKeydowns.length, 0, `Punctuation must not send navigation/Delete keyCodes on keydown, got: ${JSON.stringify(badKeydowns)}`);
+  assert.equal(inserted, sample, `Expected all ${sample.length} chars inserted despite mid-paragraph selection flush, got ${inserted.length}`);
+
+  dupInputEvents.length = 0;
+  globalThis.AutoTyper.insertNewline(target, iframe);
+  globalThis.AutoTyper.insertTab(target, iframe);
+  assert.equal(dupInputEvents.length, 0, `insertNewline/insertTab must not double-fire synthetic beforeinput/input when execCommand succeeds, got ${dupInputEvents.length}`);
+});
