@@ -9,7 +9,7 @@ import { PromptTemplates } from "./prompt_templates.js";
 const DEFAULT_TIMEOUT_MS = 75000; // 75 seconds for long-form academic chapters and discussions
 
 export const AIClient = {
-  async executeGemini({ apiKey, model, prompt, contents, systemDirective, temperature = 0.35 }) {
+  async executeGemini({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45 }) {
     if (!apiKey) {
       throw new Error("API Key belum diisi. Masukkan Gemini API Key di tab Pengaturan.");
     }
@@ -131,7 +131,7 @@ export const AIClient = {
     throw lastError || new Error("Gagal menghubungi layanan Gemini API.");
   },
 
-  async executeOpenAI({ apiKey, model, prompt, messages, systemDirective, temperature = 0.35 }) {
+  async executeOpenAI({ apiKey, model, prompt, messages, systemDirective, temperature = 0.45 }) {
     if (!apiKey) {
       throw new Error("OpenAI API Key belum diisi. Masukkan API Key di tab Pengaturan.");
     }
@@ -260,7 +260,7 @@ export const AIClient = {
         parts: [{ text: currentPromptText }]
       });
 
-      const tempToUse = temperature !== undefined ? temperature : (mode === "discuss" ? 0.4 : 0.2);
+      const tempToUse = temperature !== undefined ? temperature : (mode === "discuss" ? 0.55 : 0.45);
 
       return this.executeGemini({
         apiKey,

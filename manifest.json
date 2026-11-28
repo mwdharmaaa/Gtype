@@ -54,6 +54,7 @@
         "src/shared/format_presets.js",
         "src/shared/format_protocol_ext.js",
         "src/shared/format_protocol.js",
+        "src/shared/anti_slop_rules.js",
         "src/content/auto_typer.js",
         "src/content/format/docs_dom_helpers.js",
         "src/content/format/page_setup_formatter.js",

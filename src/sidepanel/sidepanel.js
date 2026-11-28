@@ -103,6 +103,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         const words = health.puebiIssues.map(p => `<code>${p.wrong}</code> &rarr; <code>${p.fix}</code>`).join(", ");
         html += `<div class="health-audit-item warning"><span class="health-tag puebi">PUEBI</span> Kata tidak baku: ${words}</div>`;
       }
+      if (health.slopIssues && health.slopIssues.length > 0) {
+        const phrases = health.slopIssues.map(s => `<code>${s.phrase}</code>`).join(", ");
+        html += `<div class="health-audit-item warning"><span class="health-tag format">Anti-Slop</span> Frasa klise AI terdeteksi: ${phrases}</div>`;
+      }
       if (health.structureIssues && health.structureIssues.length > 0) {
         for (const iss of health.structureIssues) {
           html += `<div class="health-audit-item danger"><span class="health-tag structure">Struktur</span> <strong>${iss.component}:</strong> ${iss.desc}</div>`;

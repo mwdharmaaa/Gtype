@@ -385,6 +385,7 @@
                 <button type="button" class="gemini-chip-btn highlight" data-prompt="Tambahkan penomoran halaman menggunakan fitur Google Docs di tengah bawah (footer), mulai dari angka 1, dan tampilkan di semua halaman">Nomor Halaman</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Sisipkan Daftar Isi native Google Docs dengan gaya dotted di posisi kursor sekarang">Daftar Isi Native</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Perbaiki semua kata tidak baku PUEBI di dokumen ini menggunakan findAndReplace dan hapus spasi berlebih antar-paragraf">Rapikan PUEBI & Spasi</button>
+                <button type="button" class="gemini-chip-btn" data-prompt="Tulis ulang bagian ini agar alami seperti tulisan manusia: hapus semua frasa klise AI, variasikan panjang kalimat, dan gunakan kata kerja konkret tanpa mengubah fakta inti">Humanize / Anti-Slop</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Analisis dokumen ini secara lengkap: judul, jenis font, ukuran, margin, spasi, struktur bab, dan ringkasan isi yang sudah tersedia.">Analisa Dokumen</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Lanjutkan pengetikan naskah dokumen ini langsung dari titik henti terakhir. Tulis alinea selanjutnya secara berkesinambungan dan berbobot tanpa mengulang apa yang sudah ada.">Lanjutkan Naskah</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Tuliskan draf pembuka tentang urgensi topik ini">Draf Pembuka</button>
@@ -633,7 +634,8 @@
             sidebarHealthStatus.textContent = h.scoreCategory.split(" ")[0];
           }
           if (sidebarHealthDesc) {
-            sidebarHealthDesc.textContent = `${h.totalIssues} isu terdeteksi (${h.typographyIssues.length} format, ${h.puebiIssues.length} PUEBI)`;
+            const slopCount = Array.isArray(h.slopIssues) ? h.slopIssues.length : 0;
+            sidebarHealthDesc.textContent = `${h.totalIssues} isu terdeteksi (${h.typographyIssues.length} format, ${h.puebiIssues.length} PUEBI, ${slopCount} klise AI)`;
           }
         }
       }

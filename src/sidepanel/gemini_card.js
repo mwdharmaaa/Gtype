@@ -222,6 +222,7 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
       <button type="button" class="refine-chip" data-refine="headings">Format Judul</button>
       <button type="button" class="refine-chip" data-refine="daftar_isi">Daftar Isi</button>
       <button type="button" class="refine-chip" data-refine="daftar_pustaka">Daftar Pustaka</button>
+      <button type="button" class="refine-chip" data-refine="humanize">Natural / Anti-Slop</button>
       <button type="button" class="refine-chip" data-refine="puebi">PUEBI</button>
       <button type="button" class="refine-chip" data-refine="dokter_dokumen">Dokter Dokumen</button>
     </div>
