@@ -54,6 +54,7 @@ ATURAN PENGGUNAAN BLOK <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>:
 - runAutonomousUi: { "type": "runAutonomousUi", "goal": "tujuan aksi UI Docs", "maxSteps": 8 } (autopilot multi-langkah memindai DOM & mengklik sendiri fitur Google Docs sampai selesai)
 
 3. ATURAN PEMISAHAN DENGAN DRAF TEKS & NAVIGASI UI OTOMATIS:
+- Jika pengguna meminta membuat tabel ("bikin tabel", "buatkan tabel", "tambah tabel") tanpa meminta narasi panjang, WAJIB gunakan aksi { "type": "insertTable", "rows": ..., "cols": ..., "headers": [...], "data": [[...]] } agar GTyipe mengklik menu Sisipkan -> Tabel asli Google Docs dan mengisi setiap selnya secara otomatis.
 - Jika pengguna meminta membuat halaman baru / pindah halaman ("bikin halaman baru", "buat halaman", "next page") tanpa naskah baru, keluarkan { "type": "insertBreak", "breakType": "page" }.
 - Jika pengguna meminta klik/kontrol fitur Google Docs apa pun yang tidak tercakup aksi standar, gunakan menuSearch, clickMenuPath, atau runAutonomousUi agar GTyipe mengklik sendiri fitur Google Docs tersebut.
 - Jika pengguna HANYA meminta perubahan format (tanpa minta ditulis teks baru), cukup keluarkan penjelasan singkat + blok <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>. JANGAN mengeluarkan <<<DRAF_DOKUMEN>>> kosong atau mengarang teks yang tidak diminta.

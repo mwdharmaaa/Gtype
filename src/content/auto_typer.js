@@ -1169,28 +1169,58 @@
      * diisolasi menjadi entitas tersendiri, menjamin indentasi 1x Tab
      * dan format tipografi selalu 100% konsisten.
      */
+    parseMarkdownTable(block) {
+      if (!block || typeof block !== "string" || !block.includes("|")) return null;
+      const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length < 2 || !lines.every((l) => /^\|.*\|$/.test(l))) return null;
+      const splitCells = (rowLine) => rowLine.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+      const isSep = (cells) => cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+      const firstCells = splitCells(lines[0]);
+      const secondCells = splitCells(lines[1]);
+      const hasHeaderSep = isSep(secondCells);
+      const headers = hasHeaderSep ? firstCells : undefined;
+      const dataLines = hasHeaderSep ? lines.slice(2) : lines;
+      const data = dataLines.map(splitCells).filter((r) => r.length > 0 && !isSep(r));
+      const cols = Math.max(headers?.length || 0, ...data.map((r) => r.length), 1);
+      const rows = (headers ? 1 : 0) + data.length;
+      if (rows < 1 || cols < 1) return null;
+      return { rows, cols, headers, data };
+    },
+
     splitIntoParagraphs(text) {
       if (!text || typeof text !== "string") return [];
       const lines = text.split(/\r?\n/);
       const paragraphs = [];
       let currentBody = [];
+      let currentTable = [];
 
       const flushBody = () => {
         if (currentBody.length > 0) {
           const bodyStr = currentBody.join(" ").trim();
-          if (bodyStr.length > 0) {
-            paragraphs.push(bodyStr);
-          }
+          if (bodyStr.length > 0) paragraphs.push(bodyStr);
           currentBody = [];
+        }
+      };
+      const flushTable = () => {
+        if (currentTable.length > 0) {
+          paragraphs.push(currentTable.join("\n"));
+          currentTable = [];
         }
       };
 
       for (let i = 0; i < lines.length; i++) {
         let line = lines[i].trim();
         if (!line) {
+          flushTable();
           flushBody();
           continue;
         }
+        if (/^\|.*\|$/.test(line)) {
+          flushBody();
+          currentTable.push(line);
+          continue;
+        }
+        flushTable();
 
         // Gabungkan baris "BAB I" / "BAB II" yang terpisah dari judul bab kapital pada baris berikutnya
         if (/^BAB\s+(?:[IVXLCDM]+|\d+)\.?$/i.test(line)) {
@@ -1223,8 +1253,9 @@
           currentBody.push(line);
         }
       }
-      flushBody();
-      return paragraphs;
+        flushTable();
+        flushBody();
+        return paragraphs;
     },
 
     /**
@@ -1567,6 +1598,15 @@
           // Kembalikan ke standar teks isi jika selesai baris TOC
           await this.changeFontSize(12, target, iframe);
           await this.setBold(false, target, iframe);
+          this.applyAlignment("justify", target, iframe);
+        } else if (this.parseMarkdownTable(block) && window.GTyipeStructureInserter?.insertTable) {
+          const tableSpec = this.parseMarkdownTable(block);
+          await this.changeFontSize(12, target, iframe);
+          await this.setBold(false, target, iframe);
+          this.applyAlignment("left", target, iframe);
+          await window.GTyipeStructureInserter.insertTable(tableSpec);
+          this.insertNewline(target, iframe);
+          await this.changeFontSize(12, target, iframe);
           this.applyAlignment("justify", target, iframe);
         } else {
           // ========================================================
