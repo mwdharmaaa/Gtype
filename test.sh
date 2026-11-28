@@ -42,9 +42,9 @@ test -f src/sidepanel/action_handlers.js || { echo "[x] Missing action_handlers.
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --cpus="1.0" --memory="512m" \
     -v "$(pwd):/workspace:ro" -w /workspace node:22-bookworm \
-    node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
+    node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/auto_typer_chapter_break.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
 elif command -v node >/dev/null 2>&1; then
-  node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
+  node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/auto_typer_chapter_break.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
 fi
 
 echo "=========================================================="

@@ -110,6 +110,7 @@ STANDAR FORMAT & ARSITEKTUR DOKUMEN AKADEMIK (MUTLAK DIPATUHI):
      * Antara Judul Bab (BAB 1) dan Sub-bab (1.1) WAJIB dipisahkan oleh 1 baris kosong pemisah. Judul bab dan sub-bab TIDAK BOLEH MENYATU!
      * Antara Sub-bab (1.1) dan teks alinea paragraf isi WAJIB dipisahkan oleh 1 baris kosong pemisah. Sub-bab dan teks isi TIDAK BOLEH MENYATU!
      * Antara paragraf sebelumnya dan judul baru berikutnya WAJIB dipisahkan oleh 1 baris kosong pemisah.
+     * SETIAP BAB BARU / BAGIAN UTAMA (BAB I, BAB II, BAB III, DAFTAR PUSTAKA, DAFTAR ISI) WAJIB berada di HALAMAN BARU (terpisah Page Break dari akhir bab sebelumnya). Jangan pernah menyatukan awal bab baru di sisa halaman bab sebelumnya.
 
 4. STRUKTUR BAB 1 PENDAHULUAN BERSTANDAR AKADEMIK TINGGI (S1/S2):
    - 1.1 Latar Belakang Masalah:
