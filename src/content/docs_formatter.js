@@ -24,6 +24,7 @@
 
   async function runSingleTypographyAction(action) {
     const typo = root.GTyipeTypographyFormatter;
+    const pnum = root.GTyipePageNumberFormatter;
     const dom = root.GTyipeDomHelpers;
     switch (action.type) {
       case "setFontFamily": return typo.setFontFamily(action);
@@ -34,6 +35,9 @@
       case "setHeading": return typo.setHeading(action);
       case "setIndentation": return typo.setIndentation(action);
       case "clearFormatting": return typo.clearFormatting(action);
+      case "insertPageNumbers": return pnum ? pnum.insertPageNumbers(action) : { success: false, error: "PageNumberFormatter not loaded." };
+      case "removePageNumbers": return pnum ? pnum.removePageNumbers(action) : { success: false, error: "PageNumberFormatter not loaded." };
+      case "insertBreak": return pnum ? pnum.insertBreak(action) : { success: false, error: "PageNumberFormatter not loaded." };
       case "selectAll": dom.selectAllDocument(); return { success: true };
       default: return { success: false, error: `Unknown format action: ${action.type}` };
     }
@@ -46,7 +50,8 @@
         actions: [
           "setFontFamily", "setFontSize", "setMargins", "setPageSize",
           "setOrientation", "setAlignment", "setLineSpacing", "setTextStyle",
-          "setHeading", "setIndentation", "clearFormatting", "applyPreset"
+          "setHeading", "setIndentation", "clearFormatting", "applyPreset",
+          "insertPageNumbers", "removePageNumbers", "insertBreak"
         ]
       };
     },

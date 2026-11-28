@@ -57,6 +57,7 @@
         "src/content/format/docs_dom_helpers.js",
         "src/content/format/page_setup_formatter.js",
         "src/content/format/typography_formatter.js",
+        "src/content/format/page_number_formatter.js",
         "src/content/docs_formatter.js",
         "src/content/page_learner.js",
         "src/content/docs_observer.js",
