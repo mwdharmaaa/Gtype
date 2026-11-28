@@ -268,3 +268,33 @@ test("DocsUiDriver runAutonomousUiGoal drives Extester-style step-by-step UI act
   assert.equal(result.stepsExecuted, 3);
   assert.equal(env.getPageBreaks(), 1);
 });
+
+test("FormatProtocol and DocsFormatter support menuSearch, clickMenuPath, clickUi, and runAutonomousUi", async () => {
+  require("../src/shared/format_presets.js");
+  require("../src/shared/format_protocol_ext.js");
+  const protocol = require("../src/shared/format_protocol.js");
+  require("../src/content/ui/docs_ui_scanner.js");
+  require("../src/content/ui/docs_ui_driver.js");
+  require("../src/content/format/docs_dom_helpers.js");
+  require("../src/content/format/page_setup_formatter.js");
+  require("../src/content/format/typography_formatter.js");
+  require("../src/content/format/page_number_formatter.js");
+  require("../src/content/docs_formatter.js");
+
+  const env = createIndonesianDocsDomHarness({ enableChildSubmenu: false, enableOmnibox: true });
+  const parsed = protocol.parseFormatActionsBlock([
+    "<<<FORMAT_AKSI>>>",
+    '{"summary":"Buat halaman via Menu Search","actions":[{"type":"menuSearch","query":"Batas halaman"},{"type":"clickMenuPath","path":["Sisipkan","Batas halaman"]},{"type":"clickUi","selector":"#docs-omnibox-toolbar"}]}',
+    "<<<AKHIR_FORMAT_AKSI>>>"
+  ].join("\n"));
+
+  assert.equal(parsed.hasFormatActions, true);
+  assert.equal(parsed.actions.length, 3);
+  assert.equal(parsed.actions[0].type, "menuSearch");
+  assert.equal(parsed.actions[1].type, "clickMenuPath");
+  assert.equal(parsed.actions[2].type, "clickUi");
+
+  const res = await globalThis.DocsFormatter.applyActions([{ type: "menuSearch", query: "Batas halaman" }]);
+  assert.equal(res.success, true);
+  assert.equal(env.getPageBreaks(), 1);
+});

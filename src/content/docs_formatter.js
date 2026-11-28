@@ -49,6 +49,10 @@
       case "insertTable": return structFmt ? structFmt.insertTable(action) : { success: false, error: "StructureInserter not loaded." };
       case "insertTableOfContents": return structFmt ? structFmt.insertTableOfContents(action) : { success: false, error: "StructureInserter not loaded." };
       case "setHeaderFooterText": return structFmt ? structFmt.setHeaderFooterText(action) : { success: false, error: "StructureInserter not loaded." };
+      case "menuSearch": return root.GTyipeDocsUiDriver ? root.GTyipeDocsUiDriver.searchMenuAndRun(action.query) : { success: false, error: "DocsUiDriver not loaded." };
+      case "clickMenuPath": return root.GTyipeDocsUiDriver ? root.GTyipeDocsUiDriver.clickMenuPath(action.path) : { success: false, error: "DocsUiDriver not loaded." };
+      case "clickUi": return root.GTyipeDocsUiDriver ? root.GTyipeDocsUiDriver.executeUiStep({ type: "click_element", selector: action.selector }) : { success: false, error: "DocsUiDriver not loaded." };
+      case "runAutonomousUi": return root.GTyipeDocsUiDriver ? root.GTyipeDocsUiDriver.runAutonomousUiGoal(action.goal, { maxSteps: action.maxSteps }) : { success: false, error: "DocsUiDriver not loaded." };
       case "selectAll": dom.selectAllDocument(); return { success: true };
       default: return { success: false, error: `Unknown format action: ${action.type}` };
     }
@@ -65,7 +69,8 @@
           "insertPageNumbers", "removePageNumbers", "insertBreak",
           "findAndReplace", "formatByTarget", "setIndentationOptions",
           "setList", "setParagraphSpacing", "insertTable",
-          "insertTableOfContents", "setHeaderFooterText"
+          "insertTableOfContents", "setHeaderFooterText",
+          "menuSearch", "clickMenuPath", "clickUi", "runAutonomousUi"
         ]
       };
     },

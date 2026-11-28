@@ -239,6 +239,23 @@
       return true;
     }
 
+    if (request.action === "RUN_AUTONOMOUS_UI_GOAL") {
+      if (!window.GTyipeDocsUiDriver?.runAutonomousUiGoal) {
+        sendResponse({ success: false, error: "DocsUiDriver tidak tersedia." });
+        return false;
+      }
+      window.GTyipeDocsUiDriver.runAutonomousUiGoal(request.goal || "", {
+        maxSteps: request.maxSteps || 8,
+        onStep: (ev) => showDocsNotification(`UI Step ${ev.step}: ${ev.rationale || "Mengklik fitur Docs..."}`)
+      }).then((res) => {
+        showDocsNotification(res.success ? `Selesai (${res.stepsExecuted} klik UI Docs).` : "Autopilot UI gagal.");
+        sendResponse(res);
+      }).catch((err) => {
+        sendResponse({ success: false, error: String(err) });
+      });
+      return true;
+    }
+
     return false;
   });
 })();

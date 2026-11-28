@@ -183,9 +183,12 @@
       /^(?:batas\s+halaman|pemisah\s+halaman|page\s*break|halaman\s*baru)$/i
     ]);
     if (menuRes.success) return menuRes;
-    const isId = Boolean(await getScanner()?.findUiElement(/^sisipkan$/i, 100));
-    const searchRes = await searchMenuAndRun(isId ? "Batas halaman" : "Page break");
+    const isId = Boolean(await getScanner()?.findUiElement(/^sisipkan$/i, 0));
+    const query = isId ? "Batas halaman" : "Page break";
+    const searchRes = await searchMenuAndRun(query);
     if (searchRes.success) return searchRes;
+    const mainRes = await mirrorMainWorld("insert_page_break", { query });
+    if (mainRes?.success) return { success: true, method: mainRes.method || "main_world" };
     await closeMenus();
     return { success: false, error: "Could not insert page break via menu or search" };
   }

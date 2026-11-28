@@ -84,6 +84,22 @@
         const actions = subRaw.map((a) => normalizeCore({ ...a, scope: "selection" })).filter(Boolean);
         return actions.length > 0 ? { type: "formatByTarget", query, matchType, actions } : null;
       }
+      case "menuSearch": {
+        const query = typeof raw.query === "string" ? raw.query.trim() : "";
+        return query ? { type: "menuSearch", query } : null;
+      }
+      case "clickMenuPath": {
+        const path = Array.isArray(raw.path) ? raw.path.map((p) => String(p).trim()).filter(Boolean) : [];
+        return path.length > 0 ? { type: "clickMenuPath", path } : null;
+      }
+      case "clickUi": {
+        const selector = typeof raw.selector === "string" ? raw.selector.trim() : "";
+        return selector ? { type: "clickUi", selector } : null;
+      }
+      case "runAutonomousUi": {
+        const goal = typeof raw.goal === "string" ? raw.goal.trim() : "";
+        return goal ? { type: "runAutonomousUi", goal, maxSteps: clampNumber(raw.maxSteps ?? 8, 1, 15, 8) } : null;
+      }
       default:
         return null;
     }
@@ -106,6 +122,10 @@
       case "insertTableOfContents": return `Sisipkan Daftar Isi Native (${action.style})`;
       case "setHeaderFooterText": return `Teks ${action.position === "header" ? "Header" : "Footer"}: "${action.text.slice(0, 30)}"`;
       case "formatByTarget": return `Format Target "${action.query || action.matchType}" (${action.actions.length} aksi)`;
+      case "menuSearch": return `Klik Menu Docs: "${action.query}"`;
+      case "clickMenuPath": return `Navigasi Menu: ${action.path.join(" -> ")}`;
+      case "clickUi": return `Klik Elemen UI: ${action.selector}`;
+      case "runAutonomousUi": return `Autopilot UI Docs: "${action.goal}"`;
       default: return null;
     }
   }

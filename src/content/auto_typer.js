@@ -763,6 +763,9 @@
      */
     triggerSingleMenuClick(el) {
       if (!el) return false;
+      if (window.GTyipeDocsUiDriver && typeof window.GTyipeDocsUiDriver.clickElement === "function") {
+        return window.GTyipeDocsUiDriver.clickElement(el, { singleToggle: true });
+      }
       try {
         const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: 10, height: 10 };
         const opts = {
@@ -784,7 +787,19 @@
     },
 
     async insertPageBreak(target = null, iframe = null) {
-      // 1. Primary: Gunakan menu native Google Docs (Insert -> Break -> Page break / Sisipkan -> Pemisah -> Pemisah halaman)
+      // 1. Primary: Gunakan Extester-style Docs UI Driver (menu-path hover/focus/ArrowRight -> omnibox search -> MAIN world)
+      if (window.GTyipeDocsUiDriver && typeof window.GTyipeDocsUiDriver.insertPageBreak === "function") {
+        try {
+          const driverRes = await window.GTyipeDocsUiDriver.insertPageBreak();
+          if (driverRes && driverRes.success) {
+            await new Promise((r) => setTimeout(r, 60));
+            this.focusEditor();
+            return true;
+          }
+        } catch {}
+      }
+
+      // 1b. Legacy DOM fallback: menu native Google Docs
       // Wajib single-click agar Closure ToolbarMenuButton tidak ter-toggle buka lalu langsung tertutup lagi.
       const insertMenu = document.getElementById("docs-insert-menu") ||
                          document.querySelector("#docs-insert-menu, [aria-label='Insert'], [aria-label='Sisipkan']");

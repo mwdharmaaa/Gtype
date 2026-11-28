@@ -3,6 +3,9 @@
 
   function clickElement(el) {
     if (!el) return false;
+    if (root.GTyipeDocsUiDriver && typeof root.GTyipeDocsUiDriver.clickElement === "function") {
+      return root.GTyipeDocsUiDriver.clickElement(el);
+    }
     if (root.AutoTyper && typeof root.AutoTyper.clickElement === "function") {
       return root.AutoTyper.clickElement(el);
     }

@@ -123,9 +123,16 @@
   async function insertBreak({ breakType = "page" }) {
     const h = dom();
     if (breakType === "page") {
+      if (root.GTyipeDocsUiDriver?.insertPageBreak) {
+        const driverRes = await root.GTyipeDocsUiDriver.insertPageBreak();
+        if (driverRes?.success) {
+          root.AutoTyper?.focusEditor?.();
+          return { success: true, method: driverRes.method || "docs_ui_driver" };
+        }
+      }
       root.AutoTyper?.focusEditor?.();
       h.dispatchEditorShortcut("Enter", "Enter", 13, { ctrlKey: true });
-      return { success: true };
+      return { success: true, method: "shortcut" };
     }
     const opened = await openInsertSubmenu([/^break$/i, /^pemisah$/i, /^batas(?:\s+halaman)?$/i, /\bbreak\b|\bpemisah\b|\bbatas\s+halaman\b/i]);
     if (!opened) return { success: false, error: "Insert > Break menu not found." };

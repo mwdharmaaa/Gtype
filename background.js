@@ -6,6 +6,7 @@
 import { StorageService } from "./src/core/storage_service.js";
 import { AIClient } from "./src/core/ai_client.js";
 import { PromptTemplates } from "./src/core/prompt_templates.js";
+import { UiAgentService } from "./src/core/ui_agent_service.js";
 
 chrome.runtime.onInstalled.addListener(() => {
   if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
@@ -28,7 +29,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "PING") {
     sendResponse({ status: "PONG", version: "2.0.0" });
-    return false;
+    if (message.type === "EXECUTE_MAIN_UI_ACTION") {
+    (async () => {
+      try {
+        let tabId = sender?.tab?.id;
+        if (!tabId) {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          tabId = tab?.id;
+        }
+        const res = await UiAgentService.executeMainWorldAction(tabId, message.action, message.target || {});
+        sendResponse(res);
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "RUN_DOCS_UI_STEP") {
+    (async () => {
+      try {
+        const settings = await StorageService.getSettings();
+        const decision = await UiAgentService.planNextUiStep(settings, message);
+        sendResponse(decision);
+      } catch (err) {
+        sendResponse({ done: true, rationale: err.message });
+      }
+    })();
+    return true;
+  }
+
+  return false;
   }
 
   if (message.type === "GET_ACTIVE_TAB") {
@@ -70,6 +101,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ success: true, text: refined });
       } catch (err) {
         sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "EXECUTE_MAIN_UI_ACTION") {
+    (async () => {
+      try {
+        let tabId = sender?.tab?.id;
+        if (!tabId) {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          tabId = tab?.id;
+        }
+        const res = await UiAgentService.executeMainWorldAction(tabId, message.action, message.target || {});
+        sendResponse(res);
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "RUN_DOCS_UI_STEP") {
+    (async () => {
+      try {
+        const settings = await StorageService.getSettings();
+        const decision = await UiAgentService.planNextUiStep(settings, message);
+        sendResponse(decision);
+      } catch (err) {
+        sendResponse({ done: true, rationale: err.message });
       }
     })();
     return true;
