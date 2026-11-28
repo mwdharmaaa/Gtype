@@ -66,12 +66,21 @@
     focusEditor() {
       try {
         const iframe = this.getEditorIframe();
-        if (iframe && iframe.contentWindow) {
+        if (iframe && iframe.contentWindow && typeof iframe.contentWindow.focus === "function") {
           iframe.contentWindow.focus();
         }
         const target = this.getEditorTarget();
         if (target && typeof target.focus === "function") {
           target.focus();
+        }
+        const ifrDoc = iframe?.contentDocument || iframe?.contentWindow?.document;
+        const sel = ifrDoc?.getSelection?.();
+        if (sel && sel.rangeCount === 0 && target && ifrDoc?.createRange) {
+          const range = ifrDoc.createRange();
+          range.selectNodeContents(target);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
         }
       } catch (err) {
         console.warn("[AutoTyper] focusEditor fallback:", err);
@@ -381,39 +390,32 @@
       const codeStr = isInc ? "Period" : "Comma";
       const keyCodeNum = isInc ? 190 : 188;
 
-      const eventTargets = [
-        tgt,
-        ifr?.contentDocument?.body,
-        ifr?.contentDocument,
-        ifr?.contentWindow
-      ].filter(Boolean);
-
-      for (const t of eventTargets) {
-        try {
-          t.dispatchEvent(new KeyboardEvent("keydown", {
-            key: keyChar,
-            code: codeStr,
-            keyCode: keyCodeNum,
-            which: keyCodeNum,
-            ctrlKey: true,
-            shiftKey: true,
-            bubbles: true,
-            cancelable: true,
-            composed: true
-          }));
-          t.dispatchEvent(new KeyboardEvent("keyup", {
-            key: keyChar,
-            code: codeStr,
-            keyCode: keyCodeNum,
-            which: keyCodeNum,
-            ctrlKey: true,
-            shiftKey: true,
-            bubbles: true,
-            cancelable: true,
-            composed: true
-          }));
-        } catch {}
-      }
+      const primaryTarget = tgt || ifr?.contentDocument?.body || ifr?.contentDocument;
+      if (!primaryTarget) return;
+      try {
+        primaryTarget.dispatchEvent(new KeyboardEvent("keydown", {
+          key: keyChar,
+          code: codeStr,
+          keyCode: keyCodeNum,
+          which: keyCodeNum,
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+          composed: true
+        }));
+        primaryTarget.dispatchEvent(new KeyboardEvent("keyup", {
+          key: keyChar,
+          code: codeStr,
+          keyCode: keyCodeNum,
+          which: keyCodeNum,
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+          composed: true
+        }));
+      } catch {}
     },
 
     /**
@@ -602,11 +604,6 @@
             composed: true
           }));
         } catch {}
-      }
-
-      // 3. Eksekusi native command di iframe
-      if (ifr && ifr.contentDocument) {
-        try { ifr.contentDocument.execCommand(config.cmd, false, null); } catch {}
       }
 
       this.currentAlign = align;
@@ -985,19 +982,15 @@
         ifr = this.getEditorIframe();
       }
 
-      const len = text.length;
+      const chars = Array.from(text);
       const ifrDoc = ifr && ifr.contentDocument ? ifr.contentDocument : null;
-      for (let c = 0; c < len; c++) {
+      for (let c = 0; c < chars.length; c++) {
         if (this.abortRequested) break;
-        const ch = text[c];
+        const ch = chars[c];
         if (ch === "\n" || ch === "\r" || ch === "\t") {
           this.insertChar(ch, tgt, ifr);
         } else {
           this.insertCharFast(ch, tgt, ifrDoc);
-        }
-        // Yield every 350 chars so Kix reconciler flushes cleanly without starving the UI thread
-        if (c > 0 && c % 350 === 0 && c + 1 < len) {
-          await new Promise((r) => setTimeout(r, 0));
         }
       }
       return true;
@@ -1015,11 +1008,14 @@
 
         tgt.dispatchEvent(new KeyboardEvent("keydown", { key: ch, code, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
         tgt.dispatchEvent(new KeyboardEvent("keypress", { key: ch, code, charCode, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
-        tgt.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: ch, bubbles: true, cancelable: true, composed: true }));
+        let nativeInserted = false;
         if (ifrDoc) {
-          try { ifrDoc.execCommand("insertText", false, ch); } catch {}
+          try { nativeInserted = Boolean(ifrDoc.execCommand("insertText", false, ch)); } catch {}
         }
-        tgt.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: ch, bubbles: true, cancelable: false, composed: true }));
+        if (!nativeInserted) {
+          tgt.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: ch, bubbles: true, cancelable: true, composed: true }));
+          tgt.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: ch, bubbles: true, cancelable: false, composed: true }));
+        }
         tgt.dispatchEvent(new KeyboardEvent("keyup", { key: ch, code, keyCode: charCode, which: charCode, bubbles: true, cancelable: true, composed: true }));
         return true;
       } catch (err) {
@@ -1514,9 +1510,9 @@
           return false;
         }
 
-        // Re-focus dan refresh target HANYA jika node editor terdetach oleh pagination Docs
+        // Pastikan focusEditor + target valid sebelum tiap alinea agar seleksi iframe tidak pernah lepas
+        this.focusEditor();
         if (!target || !target.isConnected) {
-          this.focusEditor();
           target = this.getEditorTarget();
           iframe = this.getEditorIframe();
         }
@@ -1669,8 +1665,8 @@
           });
         }
 
-        // Yield event loop per 2 alinea agar Google Docs Kix OT & renderer tetap ringan dan stabil
-        if (i % 2 === 1 && i + 1 < total) {
+        // Yield event loop antar alinea selesai agar Kix reconciler & Google Drive save flush bersih
+        if (i + 1 < total) {
           await new Promise((res) => setTimeout(res, 0));
         }
       }
@@ -1841,18 +1837,10 @@
 
       AutoTyper.focusEditor();
 
-      // 2. Dispatch Ctrl+End ke seluruh elemen editor dan iframe
-      const eventTargets = [
-        tgt,
-        ifr?.contentDocument?.body,
-        ifr?.contentDocument,
-        ifr?.contentWindow,
-        document.activeElement
-      ].filter(Boolean);
-
-      for (const t of eventTargets) {
+      const primaryEndTarget = tgt || ifr?.contentDocument?.body || ifr?.contentDocument;
+      if (primaryEndTarget) {
         try {
-          t.dispatchEvent(new KeyboardEvent("keydown", {
+          primaryEndTarget.dispatchEvent(new KeyboardEvent("keydown", {
             key: "End",
             code: "End",
             keyCode: 35,
@@ -1862,7 +1850,7 @@
             cancelable: true,
             composed: true
           }));
-          t.dispatchEvent(new KeyboardEvent("keyup", {
+          primaryEndTarget.dispatchEvent(new KeyboardEvent("keyup", {
             key: "End",
             code: "End",
             keyCode: 35,

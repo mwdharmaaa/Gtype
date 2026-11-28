@@ -123,21 +123,32 @@
   async function searchMenuAndRun(query) {
     const sc = getScanner();
     if (!sc || !query) return { success: false, error: "Invalid menu search query" };
-    const trigger = await sc.findUiElement("#docs-omnibox-toolbar, [aria-label*='Menu' i], [data-tooltip*='Telusuri menu' i]", 300);
+    const trigger = await sc.findUiElement(
+      "#docs-omnibox-toolbar, [aria-label*='Telusuri menu' i], [aria-label*='Search the menus' i], [data-tooltip*='Telusuri menu' i], [data-tooltip*='Search the menus' i]",
+      250
+    );
     if (trigger) clickElement(trigger);
     else pressKey("/", { altKey: true }, document);
 
-    const input = await sc.findUiElement("#docs-omnibox-input, input[aria-label*='Menu' i], input[aria-label*='Telusuri' i]", 600);
+    const input = await sc.findUiElement(
+      "#docs-omnibox-input, input[aria-label*='Telusuri menu' i], input[aria-label*='Search the menus' i]",
+      500
+    );
     if (!input) {
-      const mainRes = await mirrorMainWorld("menu_search", { query });
-      return mainRes?.success ? { success: true, method: "menu_search_main" } : { success: false, error: "Omnibox not available" };
+      await closeMenus();
+      return { success: false, error: "Omnibox not available" };
     }
     fillInput(input, query);
-    await wait(50);
+    await wait(60);
     const matchRow = await sc.findUiElement(`.ac-row:has-text("${query}"), [role='option']:has-text("${query}")`, 450);
-    if (matchRow) clickElement(matchRow);
-    else pressKey("Enter", {}, input);
-    await wait(50);
+    if (matchRow) {
+      clickElement(matchRow);
+      await wait(60);
+      return { success: true, method: "menu_search" };
+    }
+    pressKey("Enter", {}, input);
+    await wait(60);
+    await closeMenus();
     return { success: true, method: "menu_search" };
   }
 

@@ -47,11 +47,13 @@ function mainWorldDomRunner(action, target = {}) {
 
   return (async () => {
     if (action === "menu_search" || action === "insert_page_break") {
-      const omniBtn = document.getElementById("docs-omnibox-toolbar") || document.querySelector("[data-tooltip*='Telusuri menu' i], [aria-label*='Menu' i]");
+      const omniBtn = document.getElementById("docs-omnibox-toolbar") ||
+        document.querySelector("[data-tooltip*='Telusuri menu' i], [aria-label*='Telusuri menu' i], [aria-label*='Search the menus' i]");
       if (omniBtn && isVisible(omniBtn)) clickCenter(omniBtn);
       else document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", code: "Slash", keyCode: 191, which: 191, altKey: true, bubbles: true }));
       await wait(120);
-      const input = document.getElementById("docs-omnibox-input") || document.querySelector("input[aria-label*='Menu' i], input[aria-label*='Telusuri' i]");
+      const input = document.getElementById("docs-omnibox-input") ||
+        document.querySelector("input[aria-label*='Telusuri menu' i], input[aria-label*='Search the menus' i]");
       const query = target.query || (document.getElementById("docs-insert-menu")?.textContent?.match(/sisipkan/i) ? "Batas halaman" : "Page break");
       if (input && isVisible(input)) {
         input.focus();
