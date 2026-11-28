@@ -14,10 +14,19 @@ test("CSS and docs_observer avoid expensive global :has() selectors and destruct
   assert.equal(obs.includes(".remove()"), false, "docs_observer.js should hide Closure popups without detaching Google Docs internal nodes");
 });
 
-test("AutoTyper.typeText batches character runs to keep Google Docs Kix event count low and fast", async () => {
+test("AutoTyper.typeText dispatches keypress + insertText per char so Google Docs Kix never drops text", async () => {
   let execCount = 0;
+  let keypressCount = 0;
   let totalInserted = 0;
-  const editorTarget = { isConnected: true, focus() {}, blur() {}, dispatchEvent() { return true; } };
+  const editorTarget = {
+    isConnected: true,
+    focus() {},
+    blur() {},
+    dispatchEvent(e) {
+      if (e && e.type === "keypress") keypressCount += 1;
+      return true;
+    }
+  };
   const iframe = {
     contentWindow: { focus() {}, dispatchEvent() {} },
     contentDocument: {
@@ -53,10 +62,11 @@ test("AutoTyper.typeText batches character runs to keep Google Docs Kix event co
   delete require.cache[require.resolve("../src/content/auto_typer.js")];
   require("../src/content/auto_typer.js");
 
-  const sample = "A".repeat(240);
+  const sample = "Bab 1 Pendahuluan test.";
   await globalThis.AutoTyper.typeText(sample, editorTarget, iframe);
-  assert.equal(totalInserted, 240);
-  assert.ok(execCount <= 8, `Expected chunked insertText (<= 8 calls for 240 chars), got ${execCount}`);
+  assert.equal(totalInserted, sample.length);
+  assert.equal(execCount, sample.length);
+  assert.equal(keypressCount, sample.length, "Google Docs requires keypress per char or it only registers Enters");
 });
 
 test("DocsUiDriver clickElement fires single click event on Closure goog-menuitem without duplicate nativeClick", () => {
