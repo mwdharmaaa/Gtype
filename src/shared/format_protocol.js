@@ -2,12 +2,15 @@
   const presets = (typeof require !== "undefined")
     ? require("./format_presets.js")
     : root.GTyipeFormatPresets;
-  const api = factory(presets);
+  const ext = (typeof require !== "undefined")
+    ? require("./format_protocol_ext.js")
+    : root.GTyipeFormatProtocolExt;
+  const api = factory(presets, ext);
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   }
   root.GTyipeFormatProtocol = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function createFormatProtocol(presets) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function createFormatProtocol(presets, ext) {
   const { FORMAT_PRESETS, clampNumber, resolveFontAlias, resolveAlignAlias, parseMarginShorthand } = presets;
 
   const normalizeScope = (scope) => (scope === "selection" || scope === "current") ? scope : "document";
@@ -66,6 +69,8 @@
           italic: raw.italic !== undefined ? Boolean(raw.italic) : undefined,
           underline: raw.underline !== undefined ? Boolean(raw.underline) : undefined,
           strikethrough: raw.strikethrough !== undefined ? Boolean(raw.strikethrough) : undefined,
+          textColor: ext ? ext.sanitizeHexColor(raw.textColor) : undefined,
+          highlightColor: ext ? ext.sanitizeHexColor(raw.highlightColor) : undefined,
           scope
         };
       case "setHeading":
@@ -102,7 +107,14 @@
         return { type: "applyPreset", preset: FORMAT_PRESETS[key] ? key : "skripsi" };
       }
       default:
-        return null;
+        return ext
+          ? ext.normalizeExtendedAction(raw, {
+              clampNumber,
+              resolveAlignAlias,
+              normalizeScope,
+              normalizeCore: normalizeFormatAction
+            })
+          : null;
     }
   }
 
@@ -182,7 +194,7 @@
         return `Sisipkan ${map[action.breakType] || "Break"}`;
       }
       case "selectAll": return "Pilih Seluruh Dokumen";
-      default: return action.type;
+      default: return (ext && ext.describeExtendedAction(action)) || action.type;
     }
   }
 

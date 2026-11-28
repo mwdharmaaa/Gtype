@@ -134,3 +134,58 @@ test("normalizeFormatAction supports insertPageNumbers, removePageNumbers, and i
   assert.ok(desc.includes("Footer"));
   assert.ok(desc.includes("mulai 3"));
 });
+
+test("normalizeFormatAction supports findAndReplace, setIndentationOptions, setList, setParagraphSpacing, colors, insertTable, insertTableOfContents, setHeaderFooterText, and formatByTarget", () => {
+  const fr = FormatProtocol.normalizeFormatAction({
+    type: "findAndReplace",
+    find: "analisa",
+    replace: "analisis",
+    matchCase: false,
+    replaceAll: true
+  });
+  assert.equal(fr.type, "findAndReplace");
+  assert.equal(fr.find, "analisa");
+  assert.equal(fr.replace, "analisis");
+  assert.equal(fr.replaceAll, true);
+
+  const ind = FormatProtocol.normalizeFormatAction({
+    type: "setIndentationOptions",
+    hangingCm: 1.27,
+    scope: "selection"
+  });
+  assert.equal(ind.hangingCm, 1.27);
+  assert.equal(ind.scope, "selection");
+
+  const lst = FormatProtocol.normalizeFormatAction({ type: "setList", listType: "numbered" });
+  assert.equal(lst.listType, "numbered");
+
+  const psp = FormatProtocol.normalizeFormatAction({ type: "setParagraphSpacing", removeAfter: true, spaceBeforePt: 6 });
+  assert.equal(psp.removeAfter, true);
+  assert.equal(psp.spaceBeforePt, 6);
+
+  const col = FormatProtocol.normalizeFormatAction({ type: "setTextStyle", bold: true, textColor: "#cc0000", highlightColor: "#ffff00" });
+  assert.equal(col.textColor, "#cc0000");
+  assert.equal(col.highlightColor, "#ffff00");
+
+  const tbl = FormatProtocol.normalizeFormatAction({ type: "insertTable", rows: 4, cols: 3, headers: ["No", "Nama", "Nilai"] });
+  assert.equal(tbl.rows, 4);
+  assert.equal(tbl.cols, 3);
+  assert.equal(tbl.headers.length, 3);
+
+  const toc = FormatProtocol.normalizeFormatAction({ type: "insertTableOfContents", style: "dotted" });
+  assert.equal(toc.style, "dotted");
+
+  const hf = FormatProtocol.normalizeFormatAction({ type: "setHeaderFooterText", position: "header", text: "BAB I PENDAHULUAN", alignment: "right" });
+  assert.equal(hf.position, "header");
+  assert.equal(hf.alignment, "right");
+
+  const tgt = FormatProtocol.normalizeFormatAction({
+    type: "formatByTarget",
+    query: "BAB 2",
+    matchType: "section",
+    actions: [{ type: "setFontSize", fontSize: 14 }, { type: "setTextStyle", bold: true }]
+  });
+  assert.equal(tgt.type, "formatByTarget");
+  assert.equal(tgt.actions.length, 2);
+  assert.equal(tgt.actions[0].scope, "selection");
+});
