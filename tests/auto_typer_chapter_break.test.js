@@ -134,3 +134,62 @@ test("AutoTyper inserts page break before BAB 3 when continuing on a document th
   const ctrlEnters = env.events.filter((e) => e.type === "keydown" && e.key === "Enter" && e.ctrlKey);
   assert.equal(ctrlEnters.length, 1);
 });
+
+test("insertPageBreak dispatches Ctrl+Enter once without bubbling duplicates across iframe ancestors", () => {
+  const allTargetsEvents = [];
+  const makeTarget = (name) => ({
+    isConnected: true,
+    focus() {},
+    dispatchEvent(evt) {
+      allTargetsEvents.push({ target: name, type: evt.type, key: evt.key, ctrlKey: Boolean(evt.ctrlKey) });
+      return true;
+    }
+  });
+  const tgt = makeTarget("editable");
+  const body = makeTarget("body");
+  const doc = makeTarget("doc");
+  const win = makeTarget("win");
+  const ifr = { contentWindow: win, contentDocument: { ...doc, body, dispatchEvent: doc.dispatchEvent, querySelector: () => tgt } };
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(type, opts = {}) { this.type = type; Object.assign(this, opts); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.InputEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.document = { activeElement: tgt, body: tgt, querySelector: () => ifr, querySelectorAll: () => [], getElementById: () => null };
+
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  globalThis.AutoTyper.insertPageBreak(tgt, ifr);
+  const keydowns = allTargetsEvents.filter((e) => e.type === "keydown" && e.key === "Enter" && e.ctrlKey);
+  assert.equal(keydowns.length, 1, `Expected exactly 1 Ctrl+Enter keydown, got ${keydowns.length}`);
+});
+
+test("AutoTyper does not treat body sentences starting with 'Bab 2...' as chapters and skips break if trailing page is already empty", async () => {
+  const env = setupAutoTyperEnv([]);
+  globalThis.document.querySelectorAll = (sel) => {
+    if (sel.includes("kix-page")) {
+      return [
+        { textContent: "Isi halaman 1" },
+        { textContent: "   " }
+      ];
+    }
+    return [];
+  };
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  const draft = [
+    "BAB 2 TINJAUAN PUSTAKA",
+    "",
+    "Bab 2 ini membahas landasan teori dan kerangka berpikir penelitian secara mendalam."
+  ].join("\n");
+
+  await globalThis.AutoTyper.typeDraft(draft, { targetPosition: "cursor" });
+  const ctrlEnters = env.events.filter((e) => e.type === "keydown" && e.key === "Enter" && e.ctrlKey);
+  assert.equal(ctrlEnters.length, 0, "Should not insert page break for empty trailing page or prose sentence 'Bab 2 ini...'");
+});

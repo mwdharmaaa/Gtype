@@ -763,13 +763,8 @@
         tgt = this.getEditorTarget();
         ifr = this.getEditorIframe();
       }
-      const eventTargets = [
-        tgt,
-        ifr?.contentDocument?.body,
-        ifr?.contentDocument,
-        ifr?.contentWindow
-      ].filter(Boolean);
-      if (eventTargets.length === 0) return false;
+      const dispatchTarget = tgt || ifr?.contentDocument?.body || ifr?.contentDocument;
+      if (!dispatchTarget) return false;
 
       const opts = {
         key: "Enter",
@@ -781,13 +776,13 @@
         cancelable: true,
         composed: true
       };
-      for (const t of eventTargets) {
-        try {
-          t.dispatchEvent(new KeyboardEvent("keydown", opts));
-          t.dispatchEvent(new KeyboardEvent("keyup", opts));
-        } catch {}
+      try {
+        dispatchTarget.dispatchEvent(new KeyboardEvent("keydown", opts));
+        dispatchTarget.dispatchEvent(new KeyboardEvent("keyup", opts));
+        return true;
+      } catch {
+        return false;
       }
-      return true;
     },
 
     /**
@@ -990,6 +985,18 @@
       }
     },
 
+    isChapterHeadingText(text) {
+      if (!text || typeof text !== "string") return false;
+      const t = text.trim();
+      if (t.length === 0 || t.length > 90) return false;
+      if (!/^BAB\s+(?:[IVXLCDM]+|\d+)(?:\s*[:\-]?\s*.*)?$/i.test(t)) return false;
+      if (/\.\s*$/.test(t) && !/^BAB\s+(?:[IVXLCDM]+|\d+)\.$/i.test(t)) return false;
+      if (/\b(?:ini|itu|adalah|merupakan|membahas|menjelaskan|berisi|menguraikan|memaparkan|bertujuan|akan|dapat|yang|dalam|pada|untuk|dengan|dari|oleh)\b/.test(t)) {
+        return false;
+      }
+      return true;
+    },
+
     /**
      * Memeriksa apakah suatu baris merupakan judul akademik (Bab, Sub-bab, atau Judul Utama).
      */
@@ -1003,8 +1010,8 @@
         return true;
       }
 
-      // Bab: BAB 1, BAB 2, BAB I, BAB II
-      if (/^BAB\s+(?:[IVXLCDM]+|\d+)(?:\s+.*)?$/i.test(trimmed)) {
+      // Bab: BAB 1, BAB 2, BAB I, BAB II (hanya judul bab, bukan kalimat paragraf)
+      if (this.isChapterHeadingText(trimmed)) {
         return true;
       }
 
@@ -1137,7 +1144,7 @@
       // 2. Judul Bab / Bagian Utama (BAB 1, DAFTAR ISI, DAFTAR PUSTAKA): 14 pt, BOLD, Center
       if (
         isExplicitBab ||
-        /^BAB\s+(?:[IVXLCDM]+|\d+)(?:\s+.*)?$/i.test(text) ||
+        this.isChapterHeadingText(text) ||
         /^(?:DAFTAR\s+ISI|DAFTAR\s+PUSTAKA|KATA\s+PENGANTAR|ABSTRAK|RINGKASAN|DAFTAR\s+TABEL|DAFTAR\s+GAMBAR|LAMPIRAN)$/i.test(text)
       ) {
         return { level: 1, isDocTitle: false, isHeading: true, fontSize: 14, isBold: true, align: "center", text };
@@ -1158,22 +1165,35 @@
     },
 
     hasExistingDocumentContent() {
-      try {
-        const profileText = window.PageLearner?.getProfile?.()?.fullText?.trim();
-        if (profileText && profileText.length > 0) return true;
-      } catch {}
-      const node = document.querySelector(".kix-lineview-text-block, .kix-paragraphrenderer");
-      return Boolean(node && (node.textContent || "").trim().length > 0);
+      const nodes = document.querySelectorAll(".kix-lineview-text-block, .kix-paragraphrenderer");
+      for (const n of nodes) {
+        if ((n.textContent || "").replace(/\u00A0|\u200B/g, "").trim().length > 0) {
+          return true;
+        }
+      }
+      return false;
+    },
+
+    isCursorOnEmptyTrailingPage() {
+      const pages = document.querySelectorAll(".kix-page, .kix-page-paginated");
+      if (!pages || pages.length === 0) return false;
+      const lastPage = pages[pages.length - 1];
+      const txt = (lastPage.textContent || "").replace(/\u00A0|\u200B/g, "").trim();
+      return txt.length === 0;
     },
 
     shouldInsertChapterPageBreak(ctx, index, hInfo, block, isTocLine) {
-      const isTocHeader = Boolean(isTocLine && /^DAFTAR\s+ISI/i.test(block));
+      if (ctx.lastInsertedWasPageBreak) return false;
+      const isTocHeader = Boolean(/^DAFTAR\s+ISI/i.test(block));
+      if (isTocLine && !isTocHeader) return false;
       const isChapterHeading = Boolean(
-        (!isTocLine && hInfo && hInfo.isHeading && hInfo.level === 1 && !hInfo.isDocTitle) || isTocHeader
+        isTocHeader || (hInfo && hInfo.isHeading && hInfo.level === 1 && !hInfo.isDocTitle)
       );
       if (!isChapterHeading) return false;
-      if (ctx.hasExistingDocContent) return true;
-      return index > 0 && !ctx.prevWasDocTitle;
+      if (index === 0) {
+        return Boolean(ctx.hasExistingDocContent && !ctx.cursorOnEmptyTrailingPage);
+      }
+      return Boolean(!ctx.prevWasDocTitle && ctx.hasContentSinceBreak);
     },
 
     /**
@@ -1222,6 +1242,7 @@
       }
 
       const hasExistingDocContent = this.hasExistingDocumentContent();
+      const cursorOnEmptyTrailingPage = this.isCursorOnEmptyTrailingPage();
 
       // SMART POSITIONING PROTOCOL:
       // Pastikan pengetikan kelanjutan draf diarahkan ke tempat yang tepat (akhir dokumen / target section),
@@ -1246,6 +1267,9 @@
         currentIndex: 0,
         inTocBlock: false,
         hasExistingDocContent,
+        cursorOnEmptyTrailingPage,
+        lastInsertedWasPageBreak: false,
+        hasContentSinceBreak: false,
         prevWasDocTitle: false,
         options
       };
@@ -1322,6 +1346,8 @@
 
         if (this.shouldInsertChapterPageBreak(ctx, i, hInfo, block, isTocLine)) {
           this.insertPageBreak(target, iframe);
+          ctx.lastInsertedWasPageBreak = true;
+          ctx.hasContentSinceBreak = false;
           await new Promise((r) => setTimeout(r, 10));
           this.focusEditor();
           target = this.getEditorTarget();
@@ -1426,6 +1452,8 @@
           }
         }
 
+        ctx.lastInsertedWasPageBreak = false;
+        ctx.hasContentSinceBreak = true;
         ctx.prevWasDocTitle = Boolean(hInfo.isHeading && hInfo.isDocTitle);
         ctx.currentIndex = i + 1;
         const percent = Math.round(((i + 1) / total) * 100);
