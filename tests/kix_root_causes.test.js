@@ -228,3 +228,134 @@ test("AutoTyper maps punctuation keyCodes safely on keydown/keyup, recovers ifra
   globalThis.AutoTyper.insertTab(target, iframe);
   assert.equal(dupInputEvents.length, 0, `insertNewline/insertTab must not double-fire synthetic beforeinput/input when execCommand succeeds, got ${dupInputEvents.length}`);
 });
+
+test("CursorNavigator and AutoTyper ignore header/footer nodes and exit active header/footer without escaping parent overlay", async () => {
+  const clickedIds = [];
+  let iframeEscapeCount = 0;
+  let parentEscapeCount = 0;
+  let headerBarPresent = true;
+  const typedText = [];
+
+  const target = {
+    isConnected: true,
+    focus() {},
+    blur() {},
+    dispatchEvent(e) {
+      if (e.type === "keydown" && e.key === "Escape") iframeEscapeCount += 1;
+      return true;
+    }
+  };
+  const selObj = {
+    rangeCount: 0,
+    removeAllRanges() { this.rangeCount = 0; },
+    addRange() { this.rangeCount = 1; }
+  };
+  const ifrDoc = {
+    body: target,
+    execCommand(cmd, _ui, val) {
+      if (cmd === "insertText" && val) typedText.push(val);
+      return true;
+    },
+    getSelection: () => selObj,
+    createRange: () => ({ selectNodeContents() {}, collapse() {} }),
+    dispatchEvent() { return true; },
+    querySelector: () => target
+  };
+  const iframe = {
+    contentDocument: ifrDoc,
+    contentWindow: { focus() {}, dispatchEvent() { return true; } }
+  };
+
+  const makeEl = (id, text, { headerOrFooter = false, ariaLabel = "" } = {}) => ({
+    id,
+    textContent: text,
+    scrollIntoView() {},
+    getBoundingClientRect: () => ({ top: 10, right: 200, width: 180, height: 20 }),
+    getAttribute: (attr) => (attr === "aria-label" ? ariaLabel : null),
+    closest(sel) {
+      if (!headerOrFooter) return null;
+      return /kix-page-header|kix-page-footer|kix-header-footer|docs-headerfooter-bar/.test(sel)
+        ? { id: "header-footer-ancestor" }
+        : null;
+    },
+    dispatchEvent(e) {
+      if (e.type === "click") {
+        clickedIds.push(id);
+        if (id === "body-wrapper") headerBarPresent = false;
+      }
+      return true;
+    }
+  });
+
+  const headerLine = makeEl("header-line", "Header", { headerOrFooter: true });
+  const footerLine = makeEl("footer-line", "1", { headerOrFooter: true });
+  const canvasFooterLabel = makeEl("canvas-footer", "Page 1", { headerOrFooter: true, ariaLabel: "Page 1" });
+  const headerFooterBar = makeEl("header-footer-bar", "Header options");
+  const bodyWrapper = makeEl("body-wrapper", "");
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.InputEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.dispatchEvent = (e) => {
+    if (e.type === "keydown" && e.key === "Escape") parentEscapeCount += 1;
+    return true;
+  };
+  globalThis.PageLearner = { getProfile: () => ({ fullText: "" }) };
+  globalThis.document = {
+    activeElement: target,
+    body: target,
+    execCommand: () => true,
+    getElementById: () => null,
+    dispatchEvent(e) {
+      if (e.type === "keydown" && e.key === "Escape") parentEscapeCount += 1;
+      return true;
+    },
+    querySelector(sel) {
+      if (sel.includes("texteventtarget")) return iframe;
+      if (sel.includes("contenteditable")) return target;
+      if (sel.includes("docs-headerfooter-bar") || sel.includes("kix-header-footer")) {
+        return headerBarPresent ? headerFooterBar : null;
+      }
+      if (sel.includes("kix-page-content-wrapper")) return bodyWrapper;
+      if (sel.includes("kix-lineview-text-block")) return footerLine;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel.includes("kix-paragraphrenderer") || sel.includes("kix-lineview")) {
+        return [headerLine, footerLine];
+      }
+      if (sel.includes("aria-label")) {
+        return [canvasFooterLabel];
+      }
+      return [];
+    }
+  };
+
+  delete globalThis.AutoTyper;
+  delete globalThis.CursorNavigator;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  assert.equal(
+    globalThis.AutoTyper.hasExistingDocumentContent(),
+    false,
+    "Header/footer text alone must not count as existing body document content"
+  );
+
+  await globalThis.CursorNavigator.moveToBottom();
+  assert.equal(clickedIds.includes("header-line"), false, "moveToBottom must never click inside header");
+  assert.equal(clickedIds.includes("footer-line"), false, "moveToBottom must never click inside footer");
+
+  headerBarPresent = true;
+  iframeEscapeCount = 0;
+  parentEscapeCount = 0;
+  await globalThis.AutoTyper.typeDraft("Body text after clearing doc.");
+
+  assert.ok(iframeEscapeCount >= 1, "typeDraft must exit active header/footer via editor Escape");
+  assert.equal(parentEscapeCount, 0, "Header/footer exit must never dispatch Escape on parent window/document");
+  assert.equal(headerBarPresent, false, "Body wrapper click should dismiss header/footer active bar before typing");
+  assert.ok(typedText.join("").includes("Body text"), "Draft text must still be typed after exiting header/footer");
+});

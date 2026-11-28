@@ -1367,16 +1367,31 @@
       return { level: 0, text, isHeading: false, fontSize: 12, isBold: false, align: "justify" };
     },
 
+    isHeaderOrFooterNode(el) {
+      if (!el || typeof el.closest !== "function") return false;
+      try {
+        return Boolean(
+          el.closest(".kix-page-header, .kix-page-footer, .kix-header-footer, .docs-headerfooter-bar, .kix-header-footer-bar")
+        );
+      } catch {
+        return false;
+      }
+    },
+
+    queryBodyTextNodes(selector) {
+      return Array.from(document.querySelectorAll(selector)).filter((el) => !this.isHeaderOrFooterNode(el));
+    },
+
     hasExistingDocumentContent() {
       if (this.hasTypedAnyContentInSession) return true;
-      const domNodes = document.querySelectorAll(".kix-lineview-text-block, .kix-paragraphrenderer");
+      const domNodes = this.queryBodyTextNodes(".kix-lineview-text-block, .kix-paragraphrenderer");
       for (const n of domNodes) {
         if ((n.textContent || "").replace(/\u00A0|\u200B/g, "").trim().length > 0) {
           return true;
         }
       }
       // Google Docs Canvas mode renders lines inside SVG/canvas aria-label elements
-      const canvasLabels = document.querySelectorAll(".kix-canvas-tile-content [aria-label], .kix-page-content-wrapper [aria-label]");
+      const canvasLabels = this.queryBodyTextNodes(".kix-canvas-tile-content [aria-label], .kix-page-content-wrapper [aria-label]");
       for (const el of canvasLabels) {
         const lbl = (el.getAttribute?.("aria-label") || "").replace(/\u00A0|\u200B/g, "").trim();
         if (lbl.length > 2) return true;
@@ -1438,6 +1453,9 @@
         }
 
         this.focusEditor();
+        if (CursorNavigator && typeof CursorNavigator.exitHeaderFooterIfActive === "function") {
+          await CursorNavigator.exitHeaderFooterIfActive();
+        }
 
         let target = this.getEditorTarget();
         let iframe = this.getEditorIframe();
@@ -1841,29 +1859,82 @@
     },
 
     /**
+     * Keluar dari mode editing Header/Footer agar pengetikan tidak masuk ke area nomor halaman.
+     * Dispatch Escape hanya ke dalam iframe editor supaya shortcut Esc Split View tidak tertutup.
+     */
+    async exitHeaderFooterIfActive() {
+      const headerFooterActive = Boolean(
+        document.querySelector(
+          ".docs-headerfooter-bar, .kix-header-footer-bar, .kix-page-header-active, .kix-page-footer-active, .kix-header-footer-editor"
+        ) ||
+        AutoTyper.isHeaderOrFooterNode(document.activeElement) ||
+        AutoTyper.isHeaderOrFooterNode(document.querySelector(".kix-cursor"))
+      );
+      if (!headerFooterActive) return false;
+
+      const ifr = this.getEditorIframe();
+      const tgt = this.getEditorTarget();
+      const escapeTarget = ifr?.contentDocument?.body || (tgt && tgt !== document.body ? tgt : null);
+      if (escapeTarget && typeof escapeTarget.dispatchEvent === "function") {
+        try {
+          for (const type of ["keydown", "keyup"]) {
+            escapeTarget.dispatchEvent(new KeyboardEvent(type, {
+              key: "Escape",
+              code: "Escape",
+              keyCode: 27,
+              which: 27,
+              bubbles: true,
+              cancelable: true
+            }));
+          }
+        } catch {}
+      }
+
+      const bodyTarget = AutoTyper.queryBodyTextNodes(".kix-paragraphrenderer, .kix-lineview")[0]
+        || document.querySelector(".kix-page-content-wrapper, .kix-paginateddocumentplugin, .kix-appview-editor");
+      if (bodyTarget && !AutoTyper.isHeaderOrFooterNode(bodyTarget)) {
+        try {
+          const rect = bodyTarget.getBoundingClientRect?.();
+          const clientX = rect && rect.width > 0 ? rect.left + Math.min(40, rect.width / 2) : 0;
+          const clientY = rect && rect.height > 0 ? rect.top + Math.min(40, rect.height / 2) : 0;
+          const opts = { bubbles: true, cancelable: true, view: window, clientX, clientY };
+          bodyTarget.dispatchEvent(new MouseEvent("mousedown", opts));
+          bodyTarget.dispatchEvent(new MouseEvent("mouseup", opts));
+          bodyTarget.dispatchEvent(new MouseEvent("click", opts));
+        } catch {}
+      }
+
+      AutoTyper.focusEditor();
+      return true;
+    },
+
+    /**
      * Gerakkan kursor ke paling bawah dokumen (Ctrl + End & klik garis naskah terakhir).
      */
     async moveToBottom() {
+      await this.exitHeaderFooterIfActive();
       const tgt = this.getEditorTarget();
       const ifr = this.getEditorIframe();
       AutoTyper.focusEditor();
 
-      // 1. Coba klik ujung kanan baris/paragraf terakhir di DOM Docs
+      // 1. Coba klik ujung kanan baris/paragraf terakhir di DOM Docs (khusus body dokumen)
       try {
-        const textNodes = document.querySelectorAll(
+        const textNodes = AutoTyper.queryBodyTextNodes(
           ".kix-paragraphrenderer, .kix-lineview, .kix-lineview-text-block"
         );
-        if (textNodes && textNodes.length > 0) {
-          const lastEl = textNodes[textNodes.length - 1];
-          lastEl.scrollIntoView({ behavior: "instant", block: "end" });
-          const rect = lastEl.getBoundingClientRect();
+        const clickTarget = textNodes.length > 0
+          ? textNodes[textNodes.length - 1]
+          : document.querySelector(".kix-page-content-wrapper");
+        if (clickTarget && !AutoTyper.isHeaderOrFooterNode(clickTarget)) {
+          clickTarget.scrollIntoView?.({ behavior: "instant", block: "end" });
+          const rect = clickTarget.getBoundingClientRect?.();
           if (rect && rect.width > 0) {
-            const clientX = rect.right - 2;
-            const clientY = rect.top + (rect.height / 2);
+            const clientX = textNodes.length > 0 ? rect.right - 2 : rect.left + Math.min(40, rect.width / 2);
+            const clientY = textNodes.length > 0 ? rect.top + (rect.height / 2) : rect.top + Math.min(40, rect.height / 2);
             const mouseOpts = { bubbles: true, cancelable: true, view: window, clientX, clientY };
-            lastEl.dispatchEvent(new MouseEvent("mousedown", mouseOpts));
-            lastEl.dispatchEvent(new MouseEvent("mouseup", mouseOpts));
-            lastEl.dispatchEvent(new MouseEvent("click", mouseOpts));
+            clickTarget.dispatchEvent(new MouseEvent("mousedown", mouseOpts));
+            clickTarget.dispatchEvent(new MouseEvent("mouseup", mouseOpts));
+            clickTarget.dispatchEvent(new MouseEvent("click", mouseOpts));
           }
         }
       } catch {}
@@ -1913,9 +1984,12 @@
       const ifr = this.getEditorIframe();
 
       // Jika dokumen sudah memiliki isi teks, masukkan baris baru (Enter) agar tidak menempel ke kalimat sebelumnya
+      const hasBodyDomText = AutoTyper.queryBodyTextNodes(".kix-lineview-text-block").some(
+        (n) => (n.textContent || "").replace(/\u00A0|\u200B/g, "").trim().length > 0
+      );
       const hasText = Boolean(
         (window.PageLearner && window.PageLearner.getProfile()?.fullText?.trim()) ||
-        document.querySelector(".kix-lineview-text-block")
+        hasBodyDomText
       );
 
       if (hasText) {
@@ -1957,8 +2031,10 @@
         }
       }
 
-      // 2. Cari di elemen paragraf dan baris yang dirender di kanvas editor Google Docs
-      const paragraphs = document.querySelectorAll(
+      await this.exitHeaderFooterIfActive();
+
+      // 2. Cari di elemen paragraf dan baris yang dirender di kanvas editor Google Docs (khusus body dokumen)
+      const paragraphs = AutoTyper.queryBodyTextNodes(
         ".kix-paragraphrenderer, .kix-lineview, .kix-lineview-text-block, .kix-word-htmlelement"
       );
 

@@ -95,7 +95,19 @@
       await root.GTyipeTypographyFormatter.setAlignment({ alignment, scope: "selection" });
       await h.wait(40);
     }
+    root.AutoTyper?.focusEditor?.();
     h.dispatchEditorShortcut("Escape", "Escape", 27);
+    await h.wait(40);
+    if (root.CursorNavigator?.exitHeaderFooterIfActive) {
+      await root.CursorNavigator.exitHeaderFooterIfActive();
+    } else {
+      const wrapper = h.queryFirst(".kix-page-content-wrapper");
+      if (wrapper && !root.AutoTyper?.isHeaderOrFooterNode?.(wrapper)) {
+        wrapper.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: root }));
+        wrapper.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: root }));
+        wrapper.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: root }));
+      }
+    }
     await h.wait(40);
   }
 
