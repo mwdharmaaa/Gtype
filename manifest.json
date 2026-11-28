@@ -51,7 +51,13 @@
         "https://docs.google.com/document/*"
       ],
       "js": [
+        "src/shared/format_presets.js",
+        "src/shared/format_protocol.js",
         "src/content/auto_typer.js",
+        "src/content/format/docs_dom_helpers.js",
+        "src/content/format/page_setup_formatter.js",
+        "src/content/format/typography_formatter.js",
+        "src/content/docs_formatter.js",
         "src/content/page_learner.js",
         "src/content/docs_observer.js",
         "src/content/docs_bridge.js",

@@ -192,6 +192,35 @@
       return false;
     }
 
+    if (request.action === "APPLY_FORMAT_ACTIONS") {
+      if (!window.DocsFormatter || typeof window.DocsFormatter.applyActions !== "function") {
+        sendResponse({ success: false, error: "DocsFormatter tidak tersedia." });
+        return false;
+      }
+      window.DocsFormatter.applyActions(request.actions || [], {
+        targetSection: request.targetSection || null,
+        keepSelection: Boolean(request.keepSelection)
+      }).then((result) => {
+        if (result.success) {
+          showDocsNotification(`Format diterapkan (${result.appliedCount} aksi berhasil).`);
+        } else {
+          showDocsNotification(result.error || "Sebagian atau seluruh aksi format gagal diterapkan.");
+        }
+        sendResponse(result);
+      }).catch((err) => {
+        sendResponse({ success: false, error: String(err) });
+      });
+      return true;
+    }
+
+    if (request.action === "GET_FORMAT_CAPABILITIES") {
+      sendResponse({
+        success: Boolean(window.DocsFormatter),
+        capabilities: window.DocsFormatter?.getCapabilities?.() || null
+      });
+      return false;
+    }
+
     return false;
   });
 })();

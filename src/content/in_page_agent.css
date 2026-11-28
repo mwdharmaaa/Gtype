@@ -1028,6 +1028,58 @@
   color: #ffffff;
 }
 
+/* Format Engineering Card */
+.gemini-format-plan-card {
+  background-color: #16171a;
+  border: 1px solid #333537;
+  border-left: 3px solid #e3e3e3;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.gemini-format-plan-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f1f5f9;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.gemini-format-count {
+  font-size: 11px;
+  color: #9aa0a6;
+  font-weight: 500;
+}
+
+.gemini-format-plan-summary {
+  font-size: 13px;
+  color: #e3e3e3;
+  line-height: 1.45;
+}
+
+.gemini-format-plan-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #c4c7c5;
+}
+
+.gemini-format-plan-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 /* ==========================================================================
    PERMANENT SUPPRESSION: Google Docs Spell & Grammar Checkup Surface / Popups
    Menonaktifkan dan menyembunyikan total popup saran "Ejaan dan tata bahasa",

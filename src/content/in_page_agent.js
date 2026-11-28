@@ -74,10 +74,15 @@
   // ==========================================================================
   function parseResponseDraft(rawText) {
     if (!rawText || typeof rawText !== "string") {
-      return { discussionText: "", draftText: "", clarification: null, hasDraft: false, hasClarification: false };
+      return { discussionText: "", draftText: "", clarification: null, formatPlan: null, hasDraft: false, hasClarification: false, hasFormatActions: false };
     }
 
-    let textToProcess = rawText;
+    const protocol = window.GTyipeFormatProtocol;
+    const formatParsed = protocol ? protocol.parseFormatActionsBlock(rawText) : { hasFormatActions: false, summary: "", actions: [], cleanText: rawText };
+    const formatPlan = formatParsed.hasFormatActions ? { summary: formatParsed.summary, actions: formatParsed.actions } : null;
+    const hasFormatActions = formatParsed.hasFormatActions;
+
+    let textToProcess = formatParsed.cleanText;
     let clarification = null;
     let hasClarification = false;
 
@@ -127,8 +132,10 @@
         discussionText: discussionText.trim(),
         draftText: draftText.trim(),
         clarification,
+        formatPlan,
         hasDraft: Boolean(draftText),
-        hasClarification
+        hasClarification,
+        hasFormatActions
       };
     }
 
@@ -143,16 +150,16 @@
         const discHead = before.substring(0, splitIdx).trim();
         const draft = before.substring(splitIdx).trim();
         const discussionText = (discHead ? discHead + "\n\n" : "") + after;
-        return { discussionText: discussionText.trim(), draftText: draft, clarification, hasDraft: true, hasClarification };
+        return { discussionText: discussionText.trim(), draftText: draft, clarification, formatPlan, hasDraft: true, hasClarification, hasFormatActions };
       }
-      return { discussionText: after, draftText: before, clarification, hasDraft: true, hasClarification };
+      return { discussionText: after, draftText: before, clarification, formatPlan, hasDraft: true, hasClarification, hasFormatActions };
     }
 
     // 3. Header akademis natural (BAB 1 / DAFTAR ISI)
     const headingMatch = textToProcess.match(/(?:^|\n+)(BAB\s+(?:[IVXLCDM]+|\d+)|DAFTAR\s+ISI|[A-Z0-9\s,:()\-]{15,}\n|\d+\.\d+\s+[A-Z])/i);
     if (headingMatch && headingMatch.index !== undefined) {
       if (headingMatch.index === 0) {
-        return { discussionText: "", draftText: textToProcess.trim(), clarification, hasDraft: true, hasClarification };
+        return { discussionText: "", draftText: textToProcess.trim(), clarification, formatPlan, hasDraft: true, hasClarification, hasFormatActions };
       }
       const discHead = textToProcess.substring(0, headingMatch.index).trim();
       let draft = textToProcess.substring(headingMatch.index).trim();
@@ -164,7 +171,7 @@
         draft = draft.substring(0, trailMatch.index).trim();
       }
       const discussionText = [discHead, discTail].filter(Boolean).join("\n\n");
-      return { discussionText: discussionText.trim(), draftText: draft, clarification, hasDraft: true, hasClarification };
+      return { discussionText: discussionText.trim(), draftText: draft, clarification, formatPlan, hasDraft: true, hasClarification, hasFormatActions };
     }
 
     // Bersihkan sisa tag jika ada yang tertinggal
@@ -173,7 +180,7 @@
       .replace(/<{2,4}\s*AKHIR[_\s]*DRAF[_\s]*DOKUMEN\s*>{2,4}/gi, "")
       .trim();
 
-    return { discussionText: cleanText, draftText: cleanText, clarification, hasDraft: false, hasClarification };
+    return { discussionText: cleanText, draftText: cleanText, clarification, formatPlan, hasDraft: false, hasClarification, hasFormatActions };
   }
 
   // ==========================================================================
@@ -373,7 +380,8 @@
             <!-- Bottom Floating Prompt Bar -->
             <div class="gemini-prompt-bar-area">
               <div class="gemini-quick-chips-row">
-                <button type="button" class="gemini-chip-btn highlight" data-prompt="Jalankan Dokter Dokumen: analisa kesehatan tipografi, PUEBI, dan kelengkapan struktur naskah ini serta berikan solusi perbaikannya">🩺 Dokter Dokumen</button>
+                <button type="button" class="gemini-chip-btn highlight" data-prompt="Jalankan Dokter Dokumen: analisa kesehatan tipografi, PUEBI, dan kelengkapan struktur naskah ini serta berikan solusi perbaikannya">Dokter Dokumen</button>
+                <button type="button" class="gemini-chip-btn highlight" data-prompt="Ubah format dokumen ini menjadi standar skripsi: font Times New Roman 12pt, margin 4-4-3-3 cm, kertas A4, spasi 1.5, rata kanan-kiri">Format Skripsi (4-4-3-3)</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Analisis dokumen ini secara lengkap: judul, jenis font, ukuran, margin, spasi, struktur bab, dan ringkasan isi yang sudah tersedia.">Analisa Dokumen</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Lanjutkan pengetikan naskah dokumen ini langsung dari titik henti terakhir. Tulis alinea selanjutnya secara berkesinambungan dan berbobot tanpa mengulang apa yang sudah ada.">Lanjutkan Naskah</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Tuliskan draf pembuka tentang urgensi topik ini">Draf Pembuka</button>
@@ -746,6 +754,51 @@
     }
   }
 
+  async function startApplyingFormat(formatPlan) {
+    if (!formatPlan || !Array.isArray(formatPlan.actions) || formatPlan.actions.length === 0) {
+      statusText.textContent = "Tidak ada aksi format yang dapat diterapkan.";
+      return { success: false };
+    }
+    if (!window.DocsFormatter || typeof window.DocsFormatter.applyActions !== "function") {
+      statusText.textContent = "Error: DocsFormatter engine tidak tersedia.";
+      return { success: false };
+    }
+
+    if (!isSplitMode) {
+      setWindowVisible(false);
+    }
+
+    dockNav.classList.add("typing");
+    dockStatus.textContent = "Merekayasa format dokumen...";
+    statusText.textContent = "Menerapkan perubahan font, margin, dan tata letak ke Google Docs...";
+
+    await new Promise((r) => setTimeout(r, 80));
+    const res = await window.DocsFormatter.applyActions(formatPlan.actions, {
+      onProgress: (p) => {
+        if (p?.label) {
+          dockStatus.textContent = p.label;
+          statusText.textContent = p.label;
+        }
+      }
+    });
+
+    dockNav.classList.remove("typing");
+    updateLearnedPageProfile(true);
+
+    if (res.success) {
+      dockStatus.textContent = `Format diterapkan (${res.appliedCount} aksi)`;
+      statusText.textContent = `Rekayasa format selesai (${res.appliedCount} aksi diterapkan).`;
+      window.DocsBridge?.showNotification?.(`Format dokumen diperbarui (${res.appliedCount} aksi).`);
+    } else {
+      dockStatus.textContent = "Format selesai sebagian";
+      statusText.textContent = res.error || "Sebagian aksi format gagal diterapkan.";
+      window.DocsBridge?.showNotification?.(statusText.textContent);
+    }
+
+    setTimeout(() => { dockStatus.textContent = ""; }, 5000);
+    return res;
+  }
+
   // ==========================================================================
   // Render Assistant Message with Gemini Web Aesthetics & Super Action Button
   // ==========================================================================
@@ -775,7 +828,29 @@
       const bubble = document.createElement("div");
       bubble.className = "gemini-msg-bubble assistant";
 
-      const { discussionText, draftText, clarification, hasDraft, hasClarification } = parseResponseDraft(text);
+      const { discussionText, draftText, clarification, formatPlan, hasDraft, hasClarification, hasFormatActions } = parseResponseDraft(text);
+
+      if (hasFormatActions && formatPlan) {
+        const describe = window.GTyipeFormatProtocol?.describeFormatAction || ((a) => a.type);
+        const fmtCard = document.createElement("div");
+        fmtCard.className = "gemini-format-plan-card";
+        fmtCard.innerHTML = `
+          <div class="gemini-format-plan-header">
+            <span>Rekayasa Format Google Docs</span>
+            <span class="gemini-format-count">${formatPlan.actions.length} aksi</span>
+          </div>
+          ${formatPlan.summary ? `<div class="gemini-format-plan-summary">${escapeHtml(formatPlan.summary)}</div>` : ""}
+          <ul class="gemini-format-plan-list">
+            ${formatPlan.actions.map((a) => `<li>${escapeHtml(describe(a))}</li>`).join("")}
+          </ul>
+          <div class="gemini-format-plan-actions">
+            <button type="button" class="gemini-action-btn-type gemini-apply-format-btn">Terapkan Format ke Docs</button>
+          </div>
+        `;
+        const applyBtn = fmtCard.querySelector(".gemini-apply-format-btn");
+        applyBtn.onclick = () => startApplyingFormat(formatPlan);
+        bubble.appendChild(fmtCard);
+      }
 
       // Render Interactive Consultation Card (Co-Author Clarification Options)
       if (hasClarification && clarification) {
@@ -980,7 +1055,15 @@
         const reply = res.text;
         chatHistory.push({ role: "model", text: reply });
         appendMessage("assistant", reply);
-        statusText.textContent = "Tanggapan siap. Klik 'Ketik Otomatis ke Docs' untuk memasukkan draf ke halaman.";
+
+        const parsed = parseResponseDraft(reply);
+        const hasImperativeFormatIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki)\b/i.test(text);
+        if (parsed.hasFormatActions && parsed.formatPlan && !parsed.hasDraft && hasImperativeFormatIntent) {
+          statusText.textContent = "Menerapkan rekayasa format secara otomatis ke Google Docs...";
+          startApplyingFormat(parsed.formatPlan);
+        } else {
+          statusText.textContent = "Tanggapan siap. Klik 'Ketik Otomatis ke Docs' atau 'Terapkan Format ke Docs'.";
+        }
       });
     } catch (err) {
       sendBtn.disabled = false;

@@ -90,10 +90,10 @@
       <p id="welcome-desc">Ajak GTyipe bertukar pikiran, mengkritisi argumen dokumen, merancang kerangka bab, atau langsung mengetik draf otomatis ke Google Docs.</p>
 
       <div class="suggestions-grid">
+        <button class="suggestion-chip" data-prompt="Ubah format dokumen ini menjadi standar skripsi: font Times New Roman 12pt, margin 4-4-3-3 cm, kertas A4, spasi 1.5, rata kanan-kiri">Format Standar Skripsi (TNR 12pt, 4-4-3-3)</button>
         <button class="suggestion-chip" data-prompt="Jalankan Dokter Dokumen: analisa kesehatan tipografi, PUEBI, dan kelengkapan struktur naskah ini serta berikan solusi perbaikannya">Dokter Dokumen: Diagnosa & Audit Naskah</button>
         <button class="suggestion-chip" data-prompt="Bantu susun kerangka dan ide pokok tulisan ini">Diskusikan kerangka dan ide tulisan</button>
         <button class="suggestion-chip" data-prompt="Review teks seleksi dan berikan kritik konstruktif">Review dan beri masukan teks aktif</button>
-        <button class="suggestion-chip" data-prompt="Kritisi kelemahan logika atau argumen dalam bagian ini">Kritisi kelemahan argumen</button>
         <button class="suggestion-chip" data-prompt="Tulis draf formal paragraf pembuka sesuai format halaman">Tulis draf formal sesuai format halaman</button>
       </div>
     </div>
@@ -124,8 +124,9 @@
         <div class="health-audit-item"><span class="health-item-tag">Tipografi:</span> Memindai halaman...</div>
       </div>
       <div class="health-drawer-actions">
-        <button type="button" id="btn-health-calibrate" class="health-action-btn">⚡ Kalibrasi 12pt Justify</button>
-        <button type="button" id="btn-health-fix-puebi" class="health-action-btn">✍️ Perbaiki PUEBI</button>
+        <button type="button" id="btn-health-calibrate" class="health-action-btn">Kalibrasi 12pt Justify</button>
+        <button type="button" id="btn-health-format-skripsi" class="health-action-btn">Format Skripsi</button>
+        <button type="button" id="btn-health-fix-puebi" class="health-action-btn">Perbaiki PUEBI</button>
       </div>
     </div>
 
@@ -157,6 +158,8 @@
     </div>
   </footer>
 
+  <script src="../shared/format_presets.js"></script>
+  <script src="../shared/format_protocol.js"></script>
   <script type="module" src="sidepanel.js"></script>
 </body>
 </html>

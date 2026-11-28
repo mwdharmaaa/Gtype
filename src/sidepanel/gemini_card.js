@@ -12,10 +12,15 @@ function escapeHtml(str) {
 
 export function parseResponseDraft(rawText) {
   if (!rawText || typeof rawText !== "string") {
-    return { discussionText: "", draftText: "", clarification: null, hasDraft: false, hasClarification: false };
+    return { discussionText: "", draftText: "", clarification: null, formatPlan: null, hasDraft: false, hasClarification: false, hasFormatActions: false };
   }
 
-  let textToProcess = rawText;
+  const protocol = globalThis.GTyipeFormatProtocol;
+  const formatParsed = protocol ? protocol.parseFormatActionsBlock(rawText) : { hasFormatActions: false, summary: "", actions: [], cleanText: rawText };
+  const formatPlan = formatParsed.hasFormatActions ? { summary: formatParsed.summary, actions: formatParsed.actions } : null;
+  const hasFormatActions = formatParsed.hasFormatActions;
+
+  let textToProcess = formatParsed.cleanText;
   let clarification = null;
   let hasClarification = false;
 
@@ -52,8 +57,10 @@ export function parseResponseDraft(rawText) {
       discussionText,
       draftText,
       clarification,
+      formatPlan,
       hasDraft: true,
-      hasClarification
+      hasClarification,
+      hasFormatActions
     };
   }
 
@@ -73,16 +80,20 @@ export function parseResponseDraft(rawText) {
         discussionText: discussionText.trim(),
         draftText: draft,
         clarification,
+        formatPlan,
         hasDraft: true,
-        hasClarification
+        hasClarification,
+        hasFormatActions
       };
     }
     return {
       discussionText: after,
       draftText: before,
       clarification,
+      formatPlan,
       hasDraft: true,
-      hasClarification
+      hasClarification,
+      hasFormatActions
     };
   }
 
@@ -105,8 +116,10 @@ export function parseResponseDraft(rawText) {
       discussionText: discussionText.trim(),
       draftText: draft,
       clarification,
+      formatPlan,
       hasDraft: true,
-      hasClarification
+      hasClarification,
+      hasFormatActions
     };
   }
 
@@ -114,8 +127,10 @@ export function parseResponseDraft(rawText) {
     discussionText: textToProcess.trim(),
     draftText: textToProcess.trim(),
     clarification,
+    formatPlan,
     hasDraft: false,
-    hasClarification
+    hasClarification,
+    hasFormatActions
   };
 }
 
@@ -123,8 +138,27 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
   const card = document.createElement("div");
   card.className = "gemini-card";
 
-  const { discussionText, draftText, clarification, hasDraft, hasClarification } = parseResponseDraft(rawText);
-  const modeBadgeText = hasDraft ? "Draf Dokumen Siap" : (mode === "discuss" ? "Diskusi" : "Draf Dokumen");
+  const { discussionText, draftText, clarification, formatPlan, hasDraft, hasClarification, hasFormatActions } = parseResponseDraft(rawText);
+  const modeBadgeText = hasFormatActions && !hasDraft
+    ? "Rekayasa Format"
+    : (hasDraft ? "Draf Dokumen Siap" : (mode === "discuss" ? "Diskusi" : "Draf Dokumen"));
+
+  let formatPlanHtml = "";
+  if (hasFormatActions && formatPlan) {
+    const describe = globalThis.GTyipeFormatProtocol?.describeFormatAction || ((a) => a.type);
+    const itemsHtml = formatPlan.actions.map((a) => `<li class="gemini-format-plan-item">${escapeHtml(describe(a))}</li>`).join("");
+    formatPlanHtml = `
+      <div class="gemini-format-plan-card">
+        <div class="gemini-format-plan-header">
+          <span>Rencana Rekayasa Format</span>
+          <span class="gemini-format-count">${formatPlan.actions.length} aksi</span>
+        </div>
+        ${formatPlan.summary ? `<div class="gemini-format-plan-summary">${escapeHtml(formatPlan.summary)}</div>` : ""}
+        <ul class="gemini-format-plan-list">${itemsHtml}</ul>
+        <button type="button" class="action-btn-type btn-apply-format">Terapkan Format ke Docs</button>
+      </div>
+    `;
+  }
 
   let clarificationHtml = "";
   if (hasClarification && clarification) {
@@ -173,6 +207,7 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
     </div>
 
     ${clarificationHtml}
+    ${formatPlanHtml}
     ${discussionText ? `<div class="gemini-card-body">${escapeHtml(discussionText)}</div>` : ""}
     ${draftBoxHtml}
 
@@ -206,6 +241,22 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
         }
       };
     });
+  }
+
+  const applyFormatBtn = card.querySelector(".btn-apply-format");
+  if (applyFormatBtn && formatPlan) {
+    applyFormatBtn.onclick = async () => {
+      applyFormatBtn.disabled = true;
+      onStatus("Menerapkan rekayasa format ke Google Docs...");
+      try {
+        const res = await ActionHandlers.applyFormatActions(formatPlan.actions);
+        onStatus(res?.success ? `Format diterapkan (${res.appliedCount} aksi berhasil).` : (res?.error || "Sebagian format gagal diterapkan."));
+      } catch (err) {
+        onStatus(`Error format: ${err.message}`);
+      } finally {
+        applyFormatBtn.disabled = false;
+      }
+    };
   }
 
   card.querySelector(".btn-auto-type").onclick = async () => {

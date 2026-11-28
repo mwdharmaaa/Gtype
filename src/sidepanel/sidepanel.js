@@ -33,6 +33,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnCloseHealth = document.getElementById("btn-close-health-drawer");
   const healthDrawerBody = document.getElementById("health-drawer-body");
   const btnHealthCalibrate = document.getElementById("btn-health-calibrate");
+  const btnHealthFormatSkripsi = document.getElementById("btn-health-format-skripsi");
   const btnHealthFixPuebi = document.getElementById("btn-health-fix-puebi");
 
   let currentMode = "discuss"; // "discuss" | "write"
@@ -135,6 +136,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       footerStatus.textContent = "Mengalibrasi tipografi ke 12pt Justify...";
       const ok = await ActionHandlers.calibrateTypography();
       footerStatus.textContent = ok ? "Tipografi berhasil diseragamkan ke 12pt Justify." : "Gagal kalibrasi tipografi.";
+      refreshPageProfile(true);
+    };
+  }
+
+  if (btnHealthFormatSkripsi) {
+    btnHealthFormatSkripsi.onclick = async () => {
+      footerStatus.textContent = "Menerapkan preset Skripsi (TNR 12pt, 4-4-3-3 cm, 1.5, Justify)...";
+      try {
+        const res = await ActionHandlers.applyFormatActions([{ type: "applyPreset", preset: "skripsi" }]);
+        footerStatus.textContent = res?.success
+          ? `Format Skripsi diterapkan (${res.appliedCount} aksi).`
+          : (res?.error || "Gagal menerapkan Format Skripsi.");
+      } catch (err) {
+        footerStatus.textContent = `Error: ${err.message}`;
+      }
       refreshPageProfile(true);
     };
   }

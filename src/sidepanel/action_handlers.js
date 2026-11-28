@@ -70,6 +70,21 @@ export const ActionHandlers = {
     }
   },
 
+  async applyFormatActions(actions, options = {}) {
+    if (!Array.isArray(actions) || actions.length === 0) {
+      throw new Error("Tidak ada aksi format yang dapat diterapkan.");
+    }
+    const tab = await this.getActiveTab();
+    if (!tab?.id) throw new Error("Tab Google Docs tidak ditemukan.");
+
+    return chrome.tabs.sendMessage(tab.id, {
+      action: "APPLY_FORMAT_ACTIONS",
+      actions,
+      targetSection: options.targetSection || null,
+      keepSelection: Boolean(options.keepSelection)
+    });
+  },
+
   async autoTypeToDocs(text, speedMs = 0, targetSection = null, targetPosition = "end") {
     if (!text) throw new Error("Tidak ada konten untuk diketik.");
     const tab = await this.getActiveTab();
