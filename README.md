@@ -9,7 +9,8 @@ AI assistant modeled after the official Google Workspace **Ask Gemini** & **Help
 - **Live AI Format Engineering (`DocsFormatter`)**: Beyond writing text, GTyipe AI outputs structured `<<<FORMAT_AKSI>>>` action plans to directly modify Google Docs font family, font size, page margins (cm/inches auto-detection), paper size (`A4`, `Letter`, `Legal`, `F4`), orientation (`portrait`, `landscape`), line spacing (`1.0`, `1.15`, `1.5`, `2.0`), paragraph spacing (`removeBefore`/`removeAfter`/`spaceBeforePt`/`spaceAfterPt`), paragraph alignment, bold/italic/underline/strikethrough, text/highlight colors, headings, indentation options (`firstLineCm`, `hangingCm`), bulleted/numbered lists, clear formatting, Find & Replace (`findAndReplace` + one-click PUEBI auto-fix), targeted section/heading formatting (`formatByTarget`), native tables (`insertTable`), native Table of Contents (`insertTableOfContents`), custom header/footer text (`setHeaderFooterText`), native page numbering (`insertPageNumbers`, `removePageNumbers`), page/section breaks (`insertBreak`), and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
 - **In-Page "Help Me Write" Pill (`Alt+G`)**: A floating Gemini sparkle pill on Google Docs that pops up an inline prompt bar to generate drafts at your cursor.
 - **Doc Context Awareness**: Automatically reads the document title and current user selection to tailor answers.
-- **Instant Refine Actions**: Refine any generated response with single-click actions: *Persingkat*, *Perluas*, *Lebih Formal*, *Jadikan Poin*, and *Koreksi PUEBI*.
+- **Instant Refine Actions**: Refine any generated response with single-click actions: *Persingkat*, *Perluas*, *Natural / Anti-Slop*, *Format Judul*, *Daftar Isi*, *Daftar Pustaka*, *PUEBI*, and *Dokter Dokumen*.
+- **Anti-AI-Slop Prose & Style Mirroring**: Enforces human sentence rhythm, bans Indonesian/English LLM cliché openers and empty filler buzzwords, mirrors the author's existing sentence cadence (`writingFingerprint`), audits cliché phrases in Dokter Dokumen, and strips filler openers before typing.
 - **Direct Insertion & Clipboard Sync**: Choose between *Ketik Otomatis* (live streaming), *Insert Langsung* (instant overwrite), or *Salin*.
 
 ## Project Structure
@@ -21,6 +22,7 @@ docs-paper-copilot/
 ├── icons/                     # Extension icons (16px, 48px, 128px)
 ├── src/
 │   ├── shared/
+│   │   ├── anti_slop_rules.js      # AI cliché audit, style fingerprinting, and opener filter
 │   │   ├── format_presets.js       # Academic presets, aliases, and margin parsers
 │   │   ├── format_protocol_ext.js  # Extended format action normalizers and labels
 │   │   └── format_protocol.js      # <<<FORMAT_AKSI>>> parser and action normalizer
@@ -41,6 +43,7 @@ docs-paper-copilot/
 │   │   └── in_page_agent.css       # Google Workspace Material dark styling
 │   ├── core/
 │   │   ├── ai_client.js               # Google Gemini & OpenAI API integration
+│   │   ├── anti_slop_directives.js    # Anti-AI-slop rules and author style-mirroring
 │   │   ├── format_prompt_directives.js# AI directives for live format engineering
 │   │   ├── prompt_templates.js        # Gemini system directives and refine prompts
 │   │   └── storage_service.js         # Persistent local storage for keys & settings

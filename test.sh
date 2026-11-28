@@ -14,6 +14,7 @@ test -f icons/icon128.png || { echo "[x] Missing icon128.png"; exit 1; }
 test -f src/shared/format_presets.js || { echo "[x] Missing format_presets.js"; exit 1; }
 test -f src/shared/format_protocol_ext.js || { echo "[x] Missing format_protocol_ext.js"; exit 1; }
 test -f src/shared/format_protocol.js || { echo "[x] Missing format_protocol.js"; exit 1; }
+test -f src/shared/anti_slop_rules.js || { echo "[x] Missing anti_slop_rules.js"; exit 1; }
 test -f src/content/auto_typer.js || { echo "[x] Missing auto_typer.js"; exit 1; }
 test -f src/content/format/docs_dom_helpers.js || { echo "[x] Missing docs_dom_helpers.js"; exit 1; }
 test -f src/content/format/page_setup_formatter.js || { echo "[x] Missing page_setup_formatter.js"; exit 1; }
@@ -30,6 +31,7 @@ test -f src/content/docs_observer.js || { echo "[x] Missing docs_observer.js"; e
 test -f src/content/docs_bridge.js || { echo "[x] Missing docs_bridge.js"; exit 1; }
 test -f src/core/storage_service.js || { echo "[x] Missing storage_service.js"; exit 1; }
 test -f src/core/format_prompt_directives.js || { echo "[x] Missing format_prompt_directives.js"; exit 1; }
+test -f src/core/anti_slop_directives.js || { echo "[x] Missing anti_slop_directives.js"; exit 1; }
 test -f src/core/prompt_templates.js || { echo "[x] Missing prompt_templates.js"; exit 1; }
 test -f src/core/ai_client.js || { echo "[x] Missing ai_client.js"; exit 1; }
 test -f src/sidepanel/sidepanel.html || { echo "[x] Missing sidepanel.html"; exit 1; }
@@ -42,9 +44,9 @@ test -f src/sidepanel/action_handlers.js || { echo "[x] Missing action_handlers.
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --cpus="1.0" --memory="512m" \
     -v "$(pwd):/workspace:ro" -w /workspace node:22-bookworm \
-    node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/auto_typer_chapter_break.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
+    node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/auto_typer_chapter_break.test.js tests/anti_slop_rules.test.js tests/page_learner_antislop.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
 elif command -v node >/dev/null 2>&1; then
-  node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/auto_typer_chapter_break.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
+  node --test tests/format_protocol.test.js tests/docs_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/auto_typer_chapter_break.test.js tests/anti_slop_rules.test.js tests/page_learner_antislop.test.js tests/prompt_templates.test.mjs tests/ui_format_integration.test.mjs
 fi
 
 echo "=========================================================="
