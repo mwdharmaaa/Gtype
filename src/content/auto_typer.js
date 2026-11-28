@@ -136,7 +136,12 @@
       // 7. Hapus backtick
       s = s.replace(/`/g, "");
 
-      // 8. Normalisasi jarak baris berlebih
+      // 8. Bersihkan pembuka klise AI jika ada
+      if (window.GTyipeAntiSlop?.stripLeadingSlopOpeners) {
+        s = window.GTyipeAntiSlop.stripLeadingSlopOpeners(s);
+      }
+
+      // 9. Normalisasi jarak baris berlebih
       s = s.replace(/(\r?\n){3,}/g, "\n\n");
 
       return s.trim();

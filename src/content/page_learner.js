@@ -725,6 +725,14 @@
         }
       }
 
+      const slopAudit = window.GTyipeAntiSlop?.auditAiSlop
+        ? window.GTyipeAntiSlop.auditAiSlop(text)
+        : { slopIssues: [], slopPenalty: 0, isClean: true };
+      const slopIssues = slopAudit.slopIssues || [];
+      if (slopIssues.length === 0 && text.length > 100) {
+        healthyHighlights.push("Diksi naskah terasa alami dan bebas dari frasa klise AI.");
+      }
+
       // 4. Perhitungan Skor Kesehatan (Health Score: 0 - 100)
       let score = 100;
       if (fontList.length > 1) score -= 8;
@@ -733,6 +741,7 @@
 
       const puebiPenalty = Math.min(20, puebiIssues.reduce((acc, curr) => acc + (curr.count * 2), 0));
       score -= puebiPenalty;
+      score -= (slopAudit.slopPenalty || 0);
 
       const structurePenalty = structureIssues.reduce((acc, curr) => {
         if (curr.urgency === "high") return acc + 8;
@@ -755,12 +764,13 @@
       return {
         score,
         scoreCategory,
-        totalIssues: typographyIssues.length + puebiIssues.length + structureIssues.length,
+        totalIssues: typographyIssues.length + puebiIssues.length + slopIssues.length + structureIssues.length,
         typographyIssues,
         puebiIssues,
+        slopIssues,
         structureIssues,
         healthyHighlights,
-        summary: `Skor Kesehatan: ${score}/100 (${scoreCategory}). Ditemukan ${typographyIssues.length} isu tipografi, ${puebiIssues.length} isu PUEBI, dan ${structureIssues.length} kelengkapan struktur.`
+        summary: `Skor Kesehatan: ${score}/100 (${scoreCategory}). Ditemukan ${typographyIssues.length} isu tipografi, ${puebiIssues.length} isu PUEBI, ${slopIssues.length} frasa klise AI, dan ${structureIssues.length} kelengkapan struktur.`
       };
     },
 
@@ -783,6 +793,9 @@
       const badgeText = `${fontFamily} ${fontSize} • Spasi ${cleanSpacing} • ${cleanAlign} • ${genreTag}`;
 
       const docHealth = this.auditDocumentHealth(docInfo);
+      const writingFingerprint = window.GTyipeAntiSlop?.analyzeWritingStyle
+        ? window.GTyipeAntiSlop.analyzeWritingStyle(docInfo.paragraphs || [])
+        : null;
 
       const profile = {
         docTitle: docInfo.docTitle || "Dokumen Google Docs",
@@ -809,6 +822,7 @@
         sampleExcerpt: docInfo.fullText ? docInfo.fullText.slice(0, 1500) : "",
         badgeText,
         docHealth,
+        writingFingerprint,
         timestamp: Date.now()
       };
 
