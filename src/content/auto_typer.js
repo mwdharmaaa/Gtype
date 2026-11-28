@@ -1194,11 +1194,14 @@
       const firstCells = splitCells(lines[0]);
       const secondCells = splitCells(lines[1]);
       const hasHeaderSep = isSep(secondCells);
-      const headers = hasHeaderSep ? firstCells : undefined;
+      const rawHeaders = hasHeaderSep ? firstCells : undefined;
       const dataLines = hasHeaderSep ? lines.slice(2) : lines;
-      const data = dataLines.map(splitCells).filter((r) => r.length > 0 && !isSep(r));
-      const cols = Math.max(headers?.length || 0, ...data.map((r) => r.length), 1);
-      const rows = (headers ? 1 : 0) + data.length;
+      const rawData = dataLines.map(splitCells).filter((r) => r.length > 0 && !isSep(r));
+      const cols = Math.min(12, Math.max(rawHeaders?.length || 0, ...rawData.map((r) => r.length), 1));
+      const headers = rawHeaders ? rawHeaders.slice(0, cols) : undefined;
+      const maxDataRows = headers ? 19 : 20;
+      const data = rawData.slice(0, maxDataRows).map((r) => r.slice(0, cols));
+      const rows = Math.min(20, (headers ? 1 : 0) + data.length);
       if (rows < 1 || cols < 1) return null;
       return { rows, cols, headers, data };
     },

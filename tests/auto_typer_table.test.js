@@ -100,4 +100,16 @@ test("AutoTyper parses Markdown tables and delegates them to GTyipeStructureInse
   assert.ok(typedTextCalls.some((t) => t.includes("Ringkasan Evaluasi")));
   assert.ok(typedTextCalls.some((t) => t.includes("Paragraf penjelasan setelah tabel")));
   assert.equal(typedTextCalls.some((t) => t.includes("| --- |")), false);
+
+  const bigRows = Array.from({ length: 25 }, (_, r) => `| ${Array.from({ length: 14 }, (__, c) => `r${r}c${c}`).join(" | ")} |`);
+  const bigTableMd = [
+    `| ${Array.from({ length: 14 }, (_, c) => `H${c}`).join(" | ")} |`,
+    `| ${Array.from({ length: 14 }, () => "---").join(" | ")} |`,
+    ...bigRows
+  ].join("\n");
+  const capped = AutoTyper.parseMarkdownTable(bigTableMd);
+  assert.equal(capped.rows, 20, "parseMarkdownTable must cap rows at 20");
+  assert.equal(capped.cols, 12, "parseMarkdownTable must cap cols at 12");
+  assert.equal(capped.headers.length, 12);
+  assert.equal(capped.data.length, 19);
 });

@@ -33,6 +33,74 @@
     h.dispatchEditorShortcut("Tab", "Tab", 9);
   }
 
+  function escapeHtml(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function buildTablePayload(rows, cols, headers, data) {
+    const cellStyle = "border:1px solid #000;padding:4px 8px;vertical-align:top;";
+    const thStyle = `${cellStyle}font-weight:bold;text-align:center;`;
+    const htmlParts = [`<table style="border-collapse:collapse;width:100%;font-family:'Times New Roman',serif;font-size:12pt;">`];
+    const plainRows = [];
+
+    if (Array.isArray(headers) && headers.length > 0) {
+      const hdrCells = Array.from({ length: cols }, (_, c) => headers[c] ?? "");
+      htmlParts.push(`<thead><tr>${hdrCells.map((v) => `<th style="${thStyle}">${escapeHtml(v)}</th>`).join("")}</tr></thead>`);
+      plainRows.push(hdrCells.map((v) => String(v ?? "")).join("\t"));
+    }
+
+    const bodyRowsCount = Math.max(0, rows - (Array.isArray(headers) && headers.length > 0 ? 1 : 0));
+    const dataRows = Array.isArray(data) ? data : [];
+    const totalBodyRows = Math.max(bodyRowsCount, dataRows.length);
+    if (totalBodyRows > 0) {
+      htmlParts.push("<tbody>");
+      for (let r = 0; r < totalBodyRows && (plainRows.length < rows); r++) {
+        const rowCells = Array.from({ length: cols }, (_, c) => dataRows[r]?.[c] ?? "");
+        htmlParts.push(`<tr>${rowCells.map((v) => `<td style="${cellStyle}">${escapeHtml(v)}</td>`).join("")}</tr>`);
+        plainRows.push(rowCells.map((v) => String(v ?? "")).join("\t"));
+      }
+      htmlParts.push("</tbody>");
+    }
+
+    htmlParts.push("</table><p><br></p>");
+    return { html: htmlParts.join(""), plain: plainRows.join("\n") };
+  }
+
+  function tryPasteHtmlTable(rows, cols, headers, data) {
+    if (typeof root.ClipboardEvent !== "function" || typeof root.DataTransfer !== "function") {
+      return false;
+    }
+    const ifr = root.AutoTyper?.getEditorIframe?.() || document.querySelector?.(".docs-texteventtarget-iframe");
+    const tgt = root.AutoTyper?.getEditorTarget?.() ||
+      ifr?.contentDocument?.querySelector?.("[contenteditable='true']") ||
+      ifr?.contentDocument?.body;
+    if (!ifr || !tgt || typeof tgt.dispatchEvent !== "function") {
+      return false;
+    }
+    try {
+      root.AutoTyper?.focusEditor?.();
+      const { html, plain } = buildTablePayload(rows, cols, headers, data);
+      const dt = new root.DataTransfer();
+      dt.setData("text/html", html);
+      dt.setData("text/plain", plain);
+      const pasteEvt = new root.ClipboardEvent("paste", {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true,
+        composed: true
+      });
+      // Google Docs Kix calls preventDefault() (dispatchEvent returns false) when it handles paste
+      return tgt.dispatchEvent(pasteEvt) === false;
+    } catch {
+      return false;
+    }
+  }
+
   async function populateTableCells(rows, cols, headers, data) {
     const h = dom();
     const allRows = [];
@@ -42,6 +110,7 @@
     }
     if (allRows.length === 0) return;
 
+    root.AutoTyper?.focusEditor?.();
     const totalRows = Math.min(rows, allRows.length);
     for (let r = 0; r < totalRows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -51,7 +120,11 @@
         }
         if (!(r === totalRows - 1 && c === cols - 1)) {
           advanceTableCell(h);
+          await h.wait(6);
         }
+      }
+      if (r < totalRows - 1) {
+        await h.wait(10);
       }
     }
     h.dispatchEditorShortcut("ArrowDown", "ArrowDown", 40);
@@ -68,8 +141,13 @@
   async function insertTable({ rows = 3, cols = 3, headers, data }) {
     const h = dom();
     const needRows = (Array.isArray(headers) && headers.length > 0 ? 1 : 0) + (Array.isArray(data) ? data.length : 0);
-    const effRows = Math.max(Number(rows) || 3, needRows || 1);
-    const effCols = Math.max(Number(cols) || 3, Array.isArray(headers) ? headers.length : 0, Array.isArray(data?.[0]) ? data[0].length : 0);
+    const effRows = Math.min(20, Math.max(Number(rows) || 3, needRows || 1));
+    const effCols = Math.min(12, Math.max(Number(cols) || 3, Array.isArray(headers) ? headers.length : 0, Array.isArray(data?.[0]) ? data[0].length : 0));
+
+    if (tryPasteHtmlTable(effRows, effCols, headers, data)) {
+      await h.wait(20);
+      return { success: true, method: "html_paste" };
+    }
 
     const opened = await openInsertSubmenu([/^tabel$/i, /^table$/i, /\btabel\b|\btable\b/i]);
     if (!opened) {

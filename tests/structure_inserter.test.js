@@ -216,3 +216,83 @@ test("StructureInserter clicks exact cols x rows grid in Indonesian Docs and nav
   assert.equal(tabCount, 5);
   assert.equal(exitedDown, true);
 });
+
+test("StructureInserter inserts lightweight HTML table via single ClipboardEvent paste when Docs intercepts paste", async () => {
+  let menuClicked = false;
+  let typedCellCount = 0;
+  let capturedPaste = null;
+
+  const editorTarget = {
+    tagName: "DIV",
+    isConnected: true,
+    dispatchEvent(evt) {
+      if (evt.type === "paste") {
+        capturedPaste = {
+          html: evt.clipboardData?.getData("text/html") || "",
+          plain: evt.clipboardData?.getData("text/plain") || ""
+        };
+        return false; // Simulate Google Docs Kix calling preventDefault()
+      }
+      return true;
+    },
+    focus() {}
+  };
+  const iframe = {
+    contentWindow: { focus() {} },
+    contentDocument: { body: editorTarget, querySelector: () => editorTarget }
+  };
+
+  globalThis.window = globalThis;
+  globalThis.DataTransfer = class {
+    constructor() { this._map = {}; }
+    setData(type, val) { this._map[type] = val; }
+    getData(type) { return this._map[type] || ""; }
+  };
+  globalThis.ClipboardEvent = class {
+    constructor(type, opts = {}) {
+      this.type = type;
+      Object.assign(this, opts);
+    }
+  };
+  globalThis.Event = class { constructor(type, opts = {}) { this.type = type; Object.assign(this, opts); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.document = {
+    activeElement: editorTarget,
+    body: editorTarget,
+    getElementById: (id) => (id === "docs-insert-menu" ? { click() { menuClicked = true; }, dispatchEvent() { menuClicked = true; } } : null),
+    querySelector: (sel) => (sel.includes("texteventtarget") ? iframe : null),
+    querySelectorAll: () => []
+  };
+  globalThis.AutoTyper = {
+    getEditorTarget: () => editorTarget,
+    getEditorIframe: () => iframe,
+    focusEditor: () => {},
+    typeText: async () => { typedCellCount += 1; return true; }
+  };
+
+  try {
+    delete require.cache[require.resolve("../src/content/format/structure_inserter.js")];
+    require("../src/content/format/structure_inserter.js");
+
+    const res = await globalThis.GTyipeStructureInserter.insertTable({
+      rows: 2,
+      cols: 2,
+      headers: ["Parameter <Uji>", "Nilai & Satuan"],
+      data: [["Suhu", "28 C"]]
+    });
+
+    assert.equal(res.success, true);
+    assert.equal(res.method, "html_paste");
+    assert.equal(menuClicked, false, "HTML paste must skip opening Insert -> Table menu");
+    assert.equal(typedCellCount, 0, "HTML paste must not invoke per-cell AutoTyper.typeText");
+    assert.ok(capturedPaste && capturedPaste.html.includes("<table"));
+    assert.ok(capturedPaste.html.includes("Parameter &lt;Uji&gt;"));
+    assert.ok(capturedPaste.html.includes("Nilai &amp; Satuan"));
+    assert.ok(capturedPaste.html.includes("28 C"));
+  } finally {
+    delete globalThis.ClipboardEvent;
+    delete globalThis.DataTransfer;
+  }
+});
