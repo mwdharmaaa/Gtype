@@ -734,6 +734,48 @@
       }
     },
 
+    typeEnter(target = null, iframe = null) {
+      return this.insertNewline(target, iframe);
+    },
+
+    /**
+     * Sisipkan Page Break Google Docs (Ctrl+Enter) agar Bab baru dimulai di halaman baru.
+     */
+    insertPageBreak(target = null, iframe = null) {
+      let tgt = target;
+      let ifr = iframe;
+      if (!tgt || !tgt.isConnected) {
+        this.focusEditor();
+        tgt = this.getEditorTarget();
+        ifr = this.getEditorIframe();
+      }
+      const eventTargets = [
+        tgt,
+        ifr?.contentDocument?.body,
+        ifr?.contentDocument,
+        ifr?.contentWindow
+      ].filter(Boolean);
+      if (eventTargets.length === 0) return false;
+
+      const opts = {
+        key: "Enter",
+        code: "Enter",
+        keyCode: 13,
+        which: 13,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+        composed: true
+      };
+      for (const t of eventTargets) {
+        try {
+          t.dispatchEvent(new KeyboardEvent("keydown", opts));
+          t.dispatchEvent(new KeyboardEvent("keyup", opts));
+        } catch {}
+      }
+      return true;
+    },
+
     /**
      * Memasukkan Indentasi 1x Tab Resmi Skripsi (~1.27 cm / 0.5 inci).
      * Mengeksekusi penekanan tombol Tab asli Docs dan input \t tanpa spasi berlebih.
@@ -1071,6 +1113,25 @@
       return { level: 0, text, isHeading: false, fontSize: 12, isBold: false, align: "justify" };
     },
 
+    hasExistingDocumentContent() {
+      try {
+        const profileText = window.PageLearner?.getProfile?.()?.fullText?.trim();
+        if (profileText && profileText.length > 0) return true;
+      } catch {}
+      const node = document.querySelector(".kix-lineview-text-block, .kix-paragraphrenderer");
+      return Boolean(node && (node.textContent || "").trim().length > 0);
+    },
+
+    shouldInsertChapterPageBreak(ctx, index, hInfo, block, isTocLine) {
+      const isTocHeader = Boolean(isTocLine && /^DAFTAR\s+ISI/i.test(block));
+      const isChapterHeading = Boolean(
+        (!isTocLine && hInfo && hInfo.isHeading && hInfo.level === 1 && !hInfo.isDocTitle) || isTocHeader
+      );
+      if (!isChapterHeading) return false;
+      if (ctx.hasExistingDocContent) return true;
+      return index > 0 && !ctx.prevWasDocTitle;
+    },
+
     /**
      * PROTOKOL UTAMA: Langsung Selesai Satu Draf (Instant Whole Draft)
      * Mengintegrasikan:
@@ -1118,6 +1179,8 @@
         return true;
       }
 
+      const hasExistingDocContent = this.hasExistingDocumentContent();
+
       // SMART POSITIONING PROTOCOL:
       // Pastikan pengetikan kelanjutan draf diarahkan ke tempat yang tepat (akhir dokumen / target section),
       // BUKAN di posisi acak tempat pointer mouse pengguna diklik.
@@ -1142,6 +1205,8 @@
         paragraphs,
         currentIndex: 0,
         inTocBlock: false,
+        hasExistingDocContent,
+        prevWasDocTitle: false,
         options
       };
 
@@ -1216,6 +1281,14 @@
 
         const hInfo = this.parseLineHeading(block);
         const isTocLine = ctx.inTocBlock || this.isTableOfContentsLine(block);
+
+        if (this.shouldInsertChapterPageBreak(ctx, i, hInfo, block, isTocLine)) {
+          this.insertPageBreak(target, iframe);
+          await new Promise((r) => setTimeout(r, 40));
+          this.focusEditor();
+          target = this.getEditorTarget();
+          iframe = this.getEditorIframe();
+        }
 
         if (hInfo.isHeading && !isTocLine) {
           // ========================================================
@@ -1302,17 +1375,20 @@
 
           this.insertNewline(target, iframe);
 
-          // Jika blok berikutnya adalah Judul Baru (Bab atau Sub-bab baru):
-          // Tambahkan 1 baris kosong pemisah agar judul baru TIDAK PERNAH MENYATU dengan teks paragraf sebelumnya!
+          // Jika blok berikutnya adalah Sub-bab baru:
+          // Tambahkan 1 baris kosong pemisah agar sub-bab TIDAK PERNAH MENYATU dengan teks paragraf sebelumnya!
+          // Untuk Bab level 1 baru, pemisahan halaman ditangani via Page Break sebelum bab baru dimulai.
           if (i + 1 < total) {
             const nextBlock = paragraphs[i + 1].trim();
             const nextHInfo = this.parseLineHeading(nextBlock);
-            if (nextHInfo.isHeading && !this.isTableOfContentsLine(nextBlock)) {
+            const isNextChapter = nextHInfo.isHeading && nextHInfo.level === 1 && !nextHInfo.isDocTitle;
+            if (nextHInfo.isHeading && !this.isTableOfContentsLine(nextBlock) && !isNextChapter) {
               this.insertNewline(target, iframe);
             }
           }
         }
 
+        ctx.prevWasDocTitle = Boolean(hInfo.isHeading && hInfo.isDocTitle);
         ctx.currentIndex = i + 1;
         const percent = Math.round(((i + 1) / total) * 100);
         if (onProgress) {
@@ -1553,7 +1629,7 @@
       );
 
       if (hasText) {
-        AutoTyper.typeEnter(tgt, ifr);
+        AutoTyper.insertNewline(tgt, ifr);
         await new Promise((r) => setTimeout(r, 50));
       }
 
