@@ -13,21 +13,37 @@
     const h = dom();
     maybeSelectScope(scope);
     const btn = h.queryFirst([
+      "#docs-font-family",
       "#fontFamilySelect",
       ".docs-font-family-select",
       "[aria-label*='Jenis font']",
+      "[aria-label*='Font:']",
       "[aria-label*='Font']"
     ]);
-    if (!btn) return { success: false, error: "Font family toolbar control not found." };
+    if (!btn) {
+      if (root.GTyipeDocsUiDriver?.searchMenuAndRun) {
+        const sr = await root.GTyipeDocsUiDriver.searchMenuAndRun(fontFamily);
+        if (sr?.success) return { success: true, method: "menu_search" };
+      }
+      return { success: false, error: "Font family toolbar control not found." };
+    }
 
-    h.clickElement(btn);
+    h.clickMenuToggle(btn);
     const exact = new RegExp(`^\\s*${fontFamily.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i");
     const partial = new RegExp(fontFamily.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
     const item = await h.waitForMenuItem([exact, partial], 1200);
-    if (!item) return { success: false, error: `Font "${fontFamily}" not found in menu.` };
+    if (!item) {
+      h.dispatchEditorShortcut("Escape", "Escape", 27);
+      if (root.GTyipeDocsUiDriver?.searchMenuAndRun) {
+        const sr = await root.GTyipeDocsUiDriver.searchMenuAndRun(fontFamily);
+        if (sr?.success) return { success: true, method: "menu_search" };
+      }
+      return { success: false, error: `Font "${fontFamily}" not found in menu.` };
+    }
 
     h.clickElement(item);
     await h.wait(60);
+    root.AutoTyper?.focusEditor?.();
     return { success: true };
   }
 
@@ -71,7 +87,7 @@
     const btn = h.queryFirst(["#lineSpacingMenuButton", "[aria-label*='Jarak antarbaris']", "[aria-label*='Line & paragraph spacing']"]);
     if (!btn) return { success: false, error: "Line spacing toolbar button not found." };
 
-    h.clickElement(btn);
+    h.clickMenuToggle(btn);
     const patternsByVal = {
       1: [/^(?:1(?:[.,]0)?|single|tunggal)\b/i],
       1.15: [/1[.,]15/i],
@@ -97,7 +113,7 @@
       const btn = h.queryFirst(sel);
       const active = btn ? (btn.getAttribute("aria-pressed") === "true" || btn.classList.contains("goog-toolbar-button-checked")) : null;
       if (btn && active !== flag) {
-        h.clickElement(btn);
+        h.clickMenuToggle(btn);
       } else if (!btn) {
         h.dispatchEditorShortcut(key, code, kc, { ctrlKey: true });
       }

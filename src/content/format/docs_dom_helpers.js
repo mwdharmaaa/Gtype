@@ -37,6 +37,34 @@
     }
   }
 
+  function clickMenuToggle(el) {
+    if (!el) return false;
+    if (root.GTyipeDocsUiDriver && typeof root.GTyipeDocsUiDriver.clickElement === "function") {
+      return root.GTyipeDocsUiDriver.clickElement(el, { singleToggle: true });
+    }
+    try {
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: 10, height: 10 };
+      const opts = {
+        bubbles: true,
+        cancelable: true,
+        view: root,
+        clientX: rect.left + Math.max(1, rect.width / 2),
+        clientY: rect.top + Math.max(1, rect.height / 2)
+      };
+      if (typeof PointerEvent !== "undefined") el.dispatchEvent(new PointerEvent("pointerdown", opts));
+      el.dispatchEvent(new MouseEvent("mousedown", opts));
+      if (typeof PointerEvent !== "undefined") el.dispatchEvent(new PointerEvent("pointerup", opts));
+      el.dispatchEvent(new MouseEvent("mouseup", opts));
+      el.dispatchEvent(new MouseEvent("click", opts));
+      return true;
+    } catch {
+      try {
+        if (typeof el.click === "function") { el.click(); return true; }
+      } catch {}
+      return false;
+    }
+  }
+
   function isVisible(el) {
     if (!el) return false;
     try {
@@ -71,7 +99,7 @@
   }
 
   function findMenuItem(patterns, container = document) {
-    const items = container.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='option'], .docs-fontmenu-item");
+    const items = container.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], .docs-fontmenu-item");
     const regexes = (Array.isArray(patterns) ? patterns : [patterns]).map((p) =>
       p instanceof RegExp ? p : new RegExp(String(p).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
     );
@@ -154,6 +182,7 @@
   root.GTyipeDomHelpers = {
     wait,
     clickElement,
+    clickMenuToggle,
     isVisible,
     queryFirst,
     waitForElement,

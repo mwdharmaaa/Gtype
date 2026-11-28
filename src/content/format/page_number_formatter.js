@@ -3,20 +3,25 @@
 
   function hoverAndClick(el) {
     if (!el) return false;
-    try {
-      const opts = { bubbles: true, cancelable: true, view: root };
-      el.dispatchEvent(new MouseEvent("mouseenter", opts));
-      el.dispatchEvent(new MouseEvent("mouseover", opts));
-      el.dispatchEvent(new MouseEvent("mousemove", opts));
-    } catch {}
-    return dom().clickElement(el);
+    if (root.GTyipeDocsUiDriver?.hoverElement) {
+      root.GTyipeDocsUiDriver.hoverElement(el, { openSubmenu: true });
+      if (el.getAttribute?.("aria-haspopup") === "true") return true;
+    } else {
+      try {
+        const opts = { bubbles: true, cancelable: true, view: root };
+        el.dispatchEvent(new MouseEvent("mouseenter", opts));
+        el.dispatchEvent(new MouseEvent("mouseover", opts));
+        el.dispatchEvent(new MouseEvent("mousemove", opts));
+      } catch {}
+    }
+    return dom().clickMenuToggle(el);
   }
 
   async function openInsertSubmenu(itemPatterns) {
     const h = dom();
     const insertMenu = h.queryFirst(["#docs-insert-menu", "[aria-label='Insert']", "[aria-label='Sisipkan']"]);
     if (!insertMenu) return false;
-    h.clickElement(insertMenu);
+    h.clickMenuToggle(insertMenu);
     const item = await h.waitForMenuItem(itemPatterns, 1200);
     if (!item) return false;
     hoverAndClick(item);
@@ -77,6 +82,22 @@
   async function insertPageNumbers({ position = "footer", alignment, showOnFirstPage = true, startAt = 1 }) {
     const h = dom();
     const opened = await openInsertSubmenu([/page\s*numbers?/i, /nomor\s*halaman/i]);
+    if (!opened && root.GTyipeDocsUiDriver?.searchMenuAndRun) {
+      const query = document.getElementById("docs-insert-menu")?.textContent?.match(/sisipkan/i) ? "Nomor halaman" : "Page numbers";
+      const sr = await root.GTyipeDocsUiDriver.searchMenuAndRun(query);
+      if (sr?.success) {
+        const dialog = await h.waitForElement([".docs-pagenumbers-dialog", "[role='dialog']"], 1000);
+        if (dialog) {
+          const ok = await configurePageNumbersDialog(dialog, { position, showOnFirstPage, startAt });
+          if (!ok) return { success: false, error: "Apply button not found in Page numbers dialog." };
+          await alignAndExitHeaderFooter(alignment);
+          return { success: true };
+        }
+        await alignAndExitHeaderFooter(alignment);
+        return { success: true };
+      }
+      return { success: false, error: "Insert > Page numbers menu not found." };
+    }
     if (!opened) return { success: false, error: "Insert > Page numbers menu not found." };
 
     const moreOpts = await h.waitForMenuItem([/more\s*options/i, /opsi\s*lainnya/i], 900);

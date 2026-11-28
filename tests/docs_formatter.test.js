@@ -204,3 +204,35 @@ test("PageSetupFormatter converts cm to inches when Google Docs Page Setup uses 
   assert.equal(env.topInput.value, "1.57");
   assert.equal(env.bottomInput.value, "1.18");
 });
+
+test("TypographyFormatter.setFontFamily supports #docs-font-family toggle and role='menuitemradio' items", async () => {
+  const env = setupMockDocsEnv(false);
+  const radioTnr = createMockElement("div", { className: "goog-menuitem", role: "menuitemradio" }, "Times New Roman");
+  const docsFontBtn = createMockElement("div", { id: "docs-font-family", role: "button", "aria-label": "Font: Arial" }, "Arial");
+  let fontMenuOpen = false;
+  docsFontBtn.addEventListener("click", () => { fontMenuOpen = !fontMenuOpen; });
+  radioTnr.addEventListener("click", () => { fontMenuOpen = false; });
+
+  globalThis.document.getElementById = (id) => (id === "docs-font-family" ? docsFontBtn : null);
+  globalThis.document.querySelector = (sel) => (sel.includes("docs-font-family") ? docsFontBtn : (sel.includes("contenteditable") ? env.editorTarget : null));
+  globalThis.document.querySelectorAll = (sel) => {
+    if (fontMenuOpen && sel.includes("menuitemradio")) return [radioTnr];
+    return [];
+  };
+
+  delete globalThis.GTyipeDomHelpers;
+  delete globalThis.GTyipeTypographyFormatter;
+  delete globalThis.DocsFormatter;
+  delete require.cache[require.resolve("../src/content/format/docs_dom_helpers.js")];
+  delete require.cache[require.resolve("../src/content/format/typography_formatter.js")];
+  delete require.cache[require.resolve("../src/content/docs_formatter.js")];
+  require("../src/content/format/docs_dom_helpers.js");
+  require("../src/content/format/typography_formatter.js");
+  require("../src/content/docs_formatter.js");
+
+  const res = await globalThis.DocsFormatter.applyActions([
+    { type: "setFontFamily", fontFamily: "Times New Roman", scope: "document" }
+  ]);
+  assert.equal(res.success, true, "setFontFamily must find #docs-font-family and click role='menuitemradio' Times New Roman");
+  assert.equal(fontMenuOpen, false);
+});
