@@ -85,6 +85,12 @@ export const ActionHandlers = {
     });
   },
 
+  async autoFixPuebi() {
+    const tab = await this.getActiveTab();
+    if (!tab?.id) throw new Error("Tab Google Docs tidak ditemukan.");
+    return chrome.tabs.sendMessage(tab.id, { action: "AUTO_FIX_PUEBI" });
+  },
+
   async autoTypeToDocs(text, speedMs = 0, targetSection = null, targetPosition = "end") {
     if (!text) throw new Error("Tidak ada konten untuk diketik.");
     const tab = await this.getActiveTab();

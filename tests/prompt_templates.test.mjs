@@ -12,6 +12,11 @@ test("PromptTemplates directives expose live format engineering capability", () 
   assert.ok(discussDirective.includes("setMargins"));
   assert.ok(discussDirective.includes("setFontFamily"));
   assert.ok(discussDirective.includes("insertPageNumbers"));
+  assert.ok(discussDirective.includes("findAndReplace"));
+  assert.ok(discussDirective.includes("setIndentationOptions"));
+  assert.ok(discussDirective.includes("insertTable"));
+  assert.ok(discussDirective.includes("insertTableOfContents"));
+  assert.ok(discussDirective.includes("formatByTarget"));
   assert.ok(discussDirective.includes("applyPreset"));
 
   const writeDirective = PromptTemplates.getSystemDirective("write", null);

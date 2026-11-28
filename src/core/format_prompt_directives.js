@@ -32,13 +32,21 @@ ATURAN PENGGUNAAN BLOK <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>:
 - setOrientation: { "type": "setOrientation", "orientation": "portrait" | "landscape" }
 - setLineSpacing: { "type": "setLineSpacing", "lineSpacing": 1.0 | 1.15 | 1.5 | 2.0, "scope": "document" | "selection" }
 - setAlignment: { "type": "setAlignment", "alignment": "left" | "center" | "right" | "justify", "scope": "document" | "selection" }
-- setTextStyle: { "type": "setTextStyle", "bold": true/false, "italic": true/false, "underline": true/false, "scope": "document" | "selection" }
+- setTextStyle: { "type": "setTextStyle", "bold": true/false, "italic": true/false, "underline": true/false, "strikethrough": true/false, "textColor": "#000000", "highlightColor": "#ffff00" | "none", "scope": "document" | "selection" }
 - setHeading: { "type": "setHeading", "level": 0..6, "scope": "current" | "selection" }
 - setIndentation: { "type": "setIndentation", "mode": "increase" | "decrease", "scope": "current" | "selection" }
+- setIndentationOptions: { "type": "setIndentationOptions", "firstLineCm": 1.27, "hangingCm": 1.27, "leftCm": 0, "rightCm": 0, "scope": "document" | "selection" }
+- setList: { "type": "setList", "listType": "bullet" | "numbered" | "none", "scope": "selection" | "current" }
+- setParagraphSpacing: { "type": "setParagraphSpacing", "removeBefore": true/false, "removeAfter": true/false, "spaceBeforePt": 0, "spaceAfterPt": 6, "scope": "document" | "selection" }
 - clearFormatting: { "type": "clearFormatting", "scope": "document" | "selection" }
 - insertPageNumbers: { "type": "insertPageNumbers", "position": "footer" | "header", "alignment": "center" | "right" | "left", "showOnFirstPage": true/false, "startAt": 1 }
 - removePageNumbers: { "type": "removePageNumbers", "position": "footer" | "header" | "both" }
 - insertBreak: { "type": "insertBreak", "breakType": "page" | "section_next_page" | "section_continuous" }
+- findAndReplace: { "type": "findAndReplace", "find": "kata lama", "replace": "kata baru", "matchCase": false, "replaceAll": true }
+- formatByTarget: { "type": "formatByTarget", "query": "BAB 1", "matchType": "exact" | "headings" | "section", "actions": [ ...aksi format untuk target itu... ] }
+- insertTable: { "type": "insertTable", "rows": 3, "cols": 3, "headers": ["Kolom 1", "Kolom 2", "Kolom 3"], "data": [["a", "b", "c"]] }
+- insertTableOfContents: { "type": "insertTableOfContents", "style": "dotted" | "numbered" | "links" }
+- setHeaderFooterText: { "type": "setHeaderFooterText", "position": "header" | "footer", "text": "Teks Header", "alignment": "right" | "center" | "left", "clearExisting": true }
 - applyPreset: { "type": "applyPreset", "preset": "skripsi" | "apa_7" | "laporan_formal" | "makalah" }
 
 3. ATURAN PEMISAHAN DENGAN DRAF TEKS:

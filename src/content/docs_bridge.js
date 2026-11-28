@@ -221,6 +221,24 @@
       return false;
     }
 
+    if (request.action === "AUTO_FIX_PUEBI") {
+      if (!window.GTyipeFindReplaceFormatter?.autoFixPuebi) {
+        sendResponse({ success: false, error: "FindReplaceFormatter tidak tersedia." });
+        return false;
+      }
+      window.GTyipeFindReplaceFormatter.autoFixPuebi().then((res) => {
+        if (res.fixedCount > 0) {
+          showDocsNotification(`${res.fixedCount} istilah PUEBI diperbaiki otomatis.`);
+        } else {
+          showDocsNotification("Tidak ada kata tidak baku PUEBI yang perlu diganti.");
+        }
+        sendResponse(res);
+      }).catch((err) => {
+        sendResponse({ success: false, error: String(err) });
+      });
+      return true;
+    }
+
     return false;
   });
 })();

@@ -105,6 +105,9 @@
     toggleStyle(action.italic, ["#italicButton", "[aria-label*='Miring']", "[aria-label*='Italic']"], "i", "KeyI", 73);
     toggleStyle(action.underline, ["#underlineButton", "[aria-label*='Garis bawah']", "[aria-label*='Underline']"], "u", "KeyU", 85);
     if (action.strikethrough) h.dispatchEditorShortcut("5", "Digit5", 53, { altKey: true, shiftKey: true });
+    if ((action.textColor || action.highlightColor) && root.GTyipeAdvancedLayoutFormatter?.applyTextColors) {
+      await root.GTyipeAdvancedLayoutFormatter.applyTextColors(action);
+    }
     return { success: true };
   }
 

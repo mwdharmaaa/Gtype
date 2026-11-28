@@ -156,9 +156,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   if (btnHealthFixPuebi) {
-    btnHealthFixPuebi.onclick = () => {
+    btnHealthFixPuebi.onclick = async () => {
+      footerStatus.textContent = "Memperbaiki kata tidak baku PUEBI via Find & Replace...";
+      try {
+        const res = await ActionHandlers.autoFixPuebi();
+        if (res?.fixedCount > 0) {
+          footerStatus.textContent = `${res.fixedCount} istilah PUEBI diperbaiki otomatis.`;
+          refreshPageProfile(true);
+          return;
+        }
+      } catch {}
       if (docHealthDrawer) docHealthDrawer.style.display = "none";
-      submitPrompt("Koreksi seluruh salah ketik, tanda baca, dan kata tidak baku sesuai kaidah baku PUEBI/KBBI pada naskah ini.");
+      submitPrompt("Koreksi seluruh salah ketik, tanda baca, dan kata tidak baku sesuai kaidah baku PUEBI/KBBI pada naskah ini menggunakan findAndReplace.");
     };
   }
 

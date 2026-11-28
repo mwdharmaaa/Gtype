@@ -25,6 +25,9 @@
   async function runSingleTypographyAction(action) {
     const typo = root.GTyipeTypographyFormatter;
     const pnum = root.GTyipePageNumberFormatter;
+    const findFmt = root.GTyipeFindReplaceFormatter;
+    const advFmt = root.GTyipeAdvancedLayoutFormatter;
+    const structFmt = root.GTyipeStructureInserter;
     const dom = root.GTyipeDomHelpers;
     switch (action.type) {
       case "setFontFamily": return typo.setFontFamily(action);
@@ -38,6 +41,14 @@
       case "insertPageNumbers": return pnum ? pnum.insertPageNumbers(action) : { success: false, error: "PageNumberFormatter not loaded." };
       case "removePageNumbers": return pnum ? pnum.removePageNumbers(action) : { success: false, error: "PageNumberFormatter not loaded." };
       case "insertBreak": return pnum ? pnum.insertBreak(action) : { success: false, error: "PageNumberFormatter not loaded." };
+      case "findAndReplace": return findFmt ? findFmt.findAndReplace(action) : { success: false, error: "FindReplaceFormatter not loaded." };
+      case "formatByTarget": return findFmt ? findFmt.formatByTarget(action, runSingleTypographyAction) : { success: false, error: "FindReplaceFormatter not loaded." };
+      case "setIndentationOptions": return advFmt ? advFmt.setIndentationOptions(action) : { success: false, error: "AdvancedLayoutFormatter not loaded." };
+      case "setList": return advFmt ? advFmt.setList(action) : { success: false, error: "AdvancedLayoutFormatter not loaded." };
+      case "setParagraphSpacing": return advFmt ? advFmt.setParagraphSpacing(action) : { success: false, error: "AdvancedLayoutFormatter not loaded." };
+      case "insertTable": return structFmt ? structFmt.insertTable(action) : { success: false, error: "StructureInserter not loaded." };
+      case "insertTableOfContents": return structFmt ? structFmt.insertTableOfContents(action) : { success: false, error: "StructureInserter not loaded." };
+      case "setHeaderFooterText": return structFmt ? structFmt.setHeaderFooterText(action) : { success: false, error: "StructureInserter not loaded." };
       case "selectAll": dom.selectAllDocument(); return { success: true };
       default: return { success: false, error: `Unknown format action: ${action.type}` };
     }
@@ -51,7 +62,10 @@
           "setFontFamily", "setFontSize", "setMargins", "setPageSize",
           "setOrientation", "setAlignment", "setLineSpacing", "setTextStyle",
           "setHeading", "setIndentation", "clearFormatting", "applyPreset",
-          "insertPageNumbers", "removePageNumbers", "insertBreak"
+          "insertPageNumbers", "removePageNumbers", "insertBreak",
+          "findAndReplace", "formatByTarget", "setIndentationOptions",
+          "setList", "setParagraphSpacing", "insertTable",
+          "insertTableOfContents", "setHeaderFooterText"
         ]
       };
     },
