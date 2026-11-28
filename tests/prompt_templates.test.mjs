@@ -34,4 +34,7 @@ test("PromptTemplates directives expose live format engineering and anti-slop pr
   assert.ok(humanizePrompt.includes("bebas dari gaya klise AI"));
   assert.ok(discussDirective.includes("SEMUA bab yang diminta"));
   assert.ok(discussDirective.includes("SATU BARIS"));
+  assert.ok(discussDirective.includes("menuSearch"));
+  assert.ok(discussDirective.includes("clickMenuPath"));
+  assert.ok(discussDirective.includes("runAutonomousUi"));
 });

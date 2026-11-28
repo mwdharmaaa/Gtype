@@ -91,6 +91,13 @@ export const ActionHandlers = {
     return chrome.tabs.sendMessage(tab.id, { action: "AUTO_FIX_PUEBI" });
   },
 
+  async runAutonomousUiGoal(goal, maxSteps = 8) {
+    if (!goal) throw new Error("Tujuan autopilot UI tidak boleh kosong.");
+    const tab = await this.getActiveTab();
+    if (!tab?.id) throw new Error("Tab Google Docs tidak ditemukan.");
+    return chrome.tabs.sendMessage(tab.id, { action: "RUN_AUTONOMOUS_UI_GOAL", goal, maxSteps });
+  },
+
   async autoTypeToDocs(text, speedMs = 0, targetSection = null, targetPosition = "end") {
     if (!text) throw new Error("Tidak ada konten untuk diketik.");
     const tab = await this.getActiveTab();

@@ -1066,7 +1066,7 @@
         appendMessage("assistant", reply);
 
         const parsed = parseResponseDraft(reply);
-        const hasImperativeFormatIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin|buat|tambah|tambahkan|sisipkan|pasang|hapus|hilangkan|nomor\s*halaman)\b/i.test(text);
+        const hasImperativeFormatIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin|buat|tambah|tambahkan|sisipkan|pasang|hapus|hilangkan|klik|buka|pindah|next\s*page|nomor\s*halaman|halaman)\b/i.test(text);
         if (parsed.hasFormatActions && parsed.formatPlan && !parsed.hasDraft && hasImperativeFormatIntent) {
           statusText.textContent = "Menerapkan rekayasa format secara otomatis ke Google Docs...";
           startApplyingFormat(parsed.formatPlan);

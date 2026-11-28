@@ -6,7 +6,7 @@ AI assistant modeled after the official Google Workspace **Ask Gemini** & **Help
 
 - **Ask Gemini Conversational Side Panel**: Ask questions about your active document, draft new sections, summarize findings, or polish prose.
 - **Autonomous Typing (Protokol: Langsung Selesai Satu Draf)**: Adopts the *Instant Whole Draft* protocol where document drafts are injected into Google Docs in a single pass with automatic page breaks (`Ctrl+Enter`) before every new chapter (`BAB`) so chapters never merge onto the previous chapter's page (see [TYPING_PROTOCOL.md](TYPING_PROTOCOL.md)).
-- **Live AI Format Engineering (`DocsFormatter`)**: Beyond writing text, GTyipe AI outputs structured `<<<FORMAT_AKSI>>>` action plans to directly modify Google Docs font family, font size, page margins (cm/inches auto-detection), paper size (`A4`, `Letter`, `Legal`, `F4`), orientation (`portrait`, `landscape`), line spacing (`1.0`, `1.15`, `1.5`, `2.0`), paragraph spacing (`removeBefore`/`removeAfter`/`spaceBeforePt`/`spaceAfterPt`), paragraph alignment, bold/italic/underline/strikethrough, text/highlight colors, headings, indentation options (`firstLineCm`, `hangingCm`), bulleted/numbered lists, clear formatting, Find & Replace (`findAndReplace` + one-click PUEBI auto-fix), targeted section/heading formatting (`formatByTarget`), native tables (`insertTable`), native Table of Contents (`insertTableOfContents`), custom header/footer text (`setHeaderFooterText`), native page numbering (`insertPageNumbers`, `removePageNumbers`), page/section breaks (`insertBreak`), and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
+- **Live AI Format & Autonomous UI Engineering (`DocsFormatter` + `DocsUiDriver`)**: Beyond writing text, GTyipe AI outputs structured `<<<FORMAT_AKSI>>>` action plans and autonomously clicks/drives live Google Docs UI menus, submenus (e.g., `Sisipkan -> Batas halaman`), omnibox Menu Search (`Alt+/`), and MAIN-world scripting (`world: "MAIN"`) via its Extester-style UI driver (`menuSearch`, `clickMenuPath`, `clickUi`, `runAutonomousUi`), supporting typography, margins, page/section breaks, Find & Replace, native tables/TOC, header/footer text, native page numbering, and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
 - **In-Page "Help Me Write" Pill (`Alt+G`)**: A floating Gemini sparkle pill on Google Docs that pops up an inline prompt bar to generate drafts at your cursor.
 - **Doc Context Awareness**: Automatically reads the document title and current user selection to tailor answers.
 - **Instant Refine Actions**: Refine any generated response with single-click actions: *Persingkat*, *Perluas*, *Natural / Anti-Slop*, *Format Judul*, *Daftar Isi*, *Daftar Pustaka*, *PUEBI*, and *Dokter Dokumen*.
@@ -27,6 +27,9 @@ docs-paper-copilot/
 │   │   ├── format_protocol_ext.js  # Extended format action normalizers and labels
 │   │   └── format_protocol.js      # <<<FORMAT_AKSI>>> parser and action normalizer
 │   ├── content/
+│   │   ├── ui/
+│   │   │   ├── docs_ui_scanner.js         # Extester-style Google Docs UI control & menu scanner
+│   │   │   └── docs_ui_driver.js          # Humanlike click/hover/omnibox & autonomous UI loop
 │   │   ├── format/
 │   │   │   ├── docs_dom_helpers.js         # Google Docs DOM/menu/shortcut helpers
 │   │   │   ├── page_setup_formatter.js     # Page Setup margins, paper size, orientation
@@ -43,6 +46,7 @@ docs-paper-copilot/
 │   │   └── in_page_agent.css       # Google Workspace Material dark styling
 │   ├── core/
 │   │   ├── ai_client.js               # Google Gemini & OpenAI API integration
+│   │   ├── ui_agent_service.js        # MAIN-world scripting runner & autonomous UI step planner
 │   │   ├── anti_slop_directives.js    # Anti-AI-slop rules and author style-mirroring
 │   │   ├── format_prompt_directives.js# AI directives for live format engineering
 │   │   ├── prompt_templates.js        # Gemini system directives and refine prompts

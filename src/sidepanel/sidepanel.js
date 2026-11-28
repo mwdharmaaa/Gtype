@@ -6,7 +6,7 @@
 
 import { StorageService } from "../core/storage_service.js";
 import { ActionHandlers } from "./action_handlers.js";
-import { renderGeminiCard } from "./gemini_card.js";
+import { renderGeminiCard, parseResponseDraft } from "./gemini_card.js";
 
 document.addEventListener("DOMContentLoaded", async () => {
   const promptInput = document.getElementById("prompt-input");
@@ -270,9 +270,20 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       messagesList.appendChild(card);
       card.scrollIntoView({ behavior: "smooth" });
-      footerStatus.textContent = currentMode === "discuss"
-        ? "Siap melanjutkan diskusi atau pilih 'Ketik Otomatis ke Docs'."
-        : "Draf siap. Klik 'Ketik Otomatis ke Docs' untuk mengetik ke halaman.";
+
+      const parsed = parseResponseDraft(responseText);
+      const hasImperativeUiIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin|buat|tambah|tambahkan|sisipkan|pasang|hapus|hilangkan|klik|buka|pindah|next\s*page|nomor\s*halaman|halaman)\b/i.test(cleanPrompt);
+      if (parsed.hasFormatActions && parsed.formatPlan && !parsed.hasDraft && hasImperativeUiIntent) {
+        footerStatus.textContent = "Menjalankan aksi UI Google Docs otomatis...";
+        const res = await ActionHandlers.applyFormatActions(parsed.formatPlan.actions);
+        footerStatus.textContent = res?.success
+          ? `Aksi Docs selesai (${res.appliedCount} berhasil).`
+          : (res?.error || "Sebagian aksi UI Docs gagal diterapkan.");
+      } else {
+        footerStatus.textContent = currentMode === "discuss"
+          ? "Siap melanjutkan diskusi atau pilih 'Ketik Otomatis ke Docs'."
+          : "Draf siap. Klik 'Ketik Otomatis ke Docs' untuk mengetik ke halaman.";
+      }
     } catch (err) {
       footerStatus.textContent = `Error: ${err.message}`;
     } finally {

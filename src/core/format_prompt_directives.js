@@ -48,8 +48,14 @@ ATURAN PENGGUNAAN BLOK <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>:
 - insertTableOfContents: { "type": "insertTableOfContents", "style": "dotted" | "numbered" | "links" }
 - setHeaderFooterText: { "type": "setHeaderFooterText", "position": "header" | "footer", "text": "Teks Header", "alignment": "right" | "center" | "left", "clearExisting": true }
 - applyPreset: { "type": "applyPreset", "preset": "skripsi" | "apa_7" | "laporan_formal" | "makalah" }
+- menuSearch: { "type": "menuSearch", "query": "Batas halaman" | "Penyiapan halaman" | "..." } (menjalankan pencarian menu Docs Alt+/ & klik otomatis hasil terbaik)
+- clickMenuPath: { "type": "clickMenuPath", "path": ["Sisipkan", "Batas halaman", "Batas halaman"] } (mengklik berurutan menubar -> submenu -> item akhir)
+- clickUi: { "type": "clickUi", "selector": "#id atau text=..." } (mengklik elemen UI Docs aktif)
+- runAutonomousUi: { "type": "runAutonomousUi", "goal": "tujuan aksi UI Docs", "maxSteps": 8 } (autopilot multi-langkah memindai DOM & mengklik sendiri fitur Google Docs sampai selesai)
 
-3. ATURAN PEMISAHAN DENGAN DRAF TEKS:
+3. ATURAN PEMISAHAN DENGAN DRAF TEKS & NAVIGASI UI OTOMATIS:
+- Jika pengguna meminta membuat halaman baru / pindah halaman ("bikin halaman baru", "buat halaman", "next page") tanpa naskah baru, keluarkan { "type": "insertBreak", "breakType": "page" }.
+- Jika pengguna meminta klik/kontrol fitur Google Docs apa pun yang tidak tercakup aksi standar, gunakan menuSearch, clickMenuPath, atau runAutonomousUi agar GTyipe mengklik sendiri fitur Google Docs tersebut.
 - Jika pengguna HANYA meminta perubahan format (tanpa minta ditulis teks baru), cukup keluarkan penjelasan singkat + blok <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>. JANGAN mengeluarkan <<<DRAF_DOKUMEN>>> kosong atau mengarang teks yang tidak diminta.
 - Jika pengguna meminta penulisan draf SEKALIGUS pengaturan format, keluarkan <<<FORMAT_AKSI>>> dan <<<DRAF_DOKUMEN>>> secara bersamaan.
 - Jika teks sedang diseleksi pengguna dan instruksi merujuk ke bagian yang dipilih ("bagian ini", "yang diblok", "seleksi"), gunakan "scope": "selection". Jika instruksi berlaku umum untuk dokumen, gunakan "scope": "document".
