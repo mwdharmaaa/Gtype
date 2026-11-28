@@ -6,6 +6,7 @@
  */
 
 import { FORMAT_ENGINEERING_DIRECTIVE } from "./format_prompt_directives.js";
+import { ANTI_SLOP_PROSE_DIRECTIVE, buildStyleAnchorSection } from "./anti_slop_directives.js";
 
 export const PromptTemplates = {
   buildPageProfileSection(pageProfile) {
@@ -38,6 +39,7 @@ export const PromptTemplates = {
   * Skor Kesehatan: ${docHealth.score}/100 (${docHealth.scoreCategory})
   * Isu Tipografi: ${(docHealth.typographyIssues && docHealth.typographyIssues.length > 0) ? docHealth.typographyIssues.map(i => i.title).join(", ") : "Nihil (Bagus)"}
   * Isu PUEBI: ${(docHealth.puebiIssues && docHealth.puebiIssues.length > 0) ? docHealth.puebiIssues.map(i => `${i.wrong}->${i.fix}`).join(", ") : "Nihil (Bagus)"}
+  * Isu Frasa Klise AI (Slop): ${(docHealth.slopIssues && docHealth.slopIssues.length > 0) ? docHealth.slopIssues.map(i => i.phrase).join(", ") : "Nihil (Alami)"}
   * Kelengkapan Struktur: ${(docHealth.structureIssues && docHealth.structureIssues.length > 0) ? docHealth.structureIssues.map(i => i.component).join(", ") : "Lengkap"}`
       : "";
 
@@ -115,7 +117,7 @@ STANDAR FORMAT & ARSITEKTUR DOKUMEN AKADEMIK (MUTLAK DIPATUHI):
 4. STRUKTUR BAB 1 PENDAHULUAN BERSTANDAR AKADEMIK TINGGI (S1/S2):
    - 1.1 Latar Belakang Masalah:
      * Disusun minimal 3-4 alinea padat, berbobot, dan mengalir secara logis-deduktif.
-     * Alinea 1: Konteks luas, signifikansi topik, fenomena global/nasional.
+     * Alinea 1: Langsung masuk ke fenomena empiris spesifik dan masalah nyata di lokasi atau bidang kajian (dilarang membuka dengan klise makro seperti "Di era digital" atau "Tidak dapat dipungkiri").
      * Alinea 2: Fakta empiris konkret, data riil, dan dinamika yang terjadi di lapangan.
      * Alinea 3: Landasan teori pendukung, tinjauan riset terdahulu, dan research gap (kesenjangan masalah).
      * Alinea 4: Urgensi dan alasan kuat mengapa penelitian ini wajib dilakukan.
@@ -213,7 +215,9 @@ STANDAR INTELEKTUAL & KEDALAMAN ILMIAH:
      * Sediakan naskah hasil perbaikan / penyempurnaan di dalam <<<DRAF_DOKUMEN>>> ... <<<AKHIR_DRAF_DOKUMEN>>> yang siap langsung diketik ke dokumen.
 
 ${profileSection}
+${buildStyleAnchorSection(pageProfile)}
 ${academicFormattingRules}
+${ANTI_SLOP_PROSE_DIRECTIVE}
 ${FORMAT_ENGINEERING_DIRECTIVE}
 
 HAK BACA TAB DOKUMEN & INTEGRASI PENUH (MUTLAK):
@@ -242,7 +246,9 @@ ATURAN KEBERSIHAN TEKS (MUTLAK):
 Tugas: Hasilkan draf tulisan ilmiah dan profesional berbobot tinggi yang siap langsung diketik ke dalam dokumen Google Docs pengguna.
 
 ${profileSection}
+${buildStyleAnchorSection(pageProfile)}
 ${academicFormattingRules}
+${ANTI_SLOP_PROSE_DIRECTIVE}
 ${FORMAT_ENGINEERING_DIRECTIVE}
 
 INSTRUKSI INTEGRASI & KELANJUTAN NASKAH:
@@ -278,7 +284,8 @@ ATURAN FORMAT PENULISAN (MUTLAK):
       casual: "Ubah nada bahasa teks berikut menjadi lebih luwes, mengalir, dan mudah dipahami tanpa kehilangan esensi pesan.",
       bulletize: "Ubah susunan teks berikut menjadi format poin-poin yang terstruktur rapi (gunakan simbol strip '-' untuk setiap poin).",
       puebi: "Perbaiki seluruh salah ketik, tanda baca, huruf kapital, dan tata bahasa sesuai kaidah baku PUEBI/KBBI.",
-      dokter_dokumen: "Audit dan perbaiki secara menyeluruh teks berikut: seragamkan tipografi, koreksi seluruh kesalahan PUEBI dan ejaan tidak baku, tata ulang kalimat menjadi efektif, dan pastikan setiap alinea baru diawali 1x Tab serta rata kanan-kiri (Justify).",
+      humanize: "Tulis ulang teks berikut agar alami, bernas, dan bebas dari gaya klise AI: hapus frasa filler seperti 'di era digital', 'tidak dapat dipungkiri', 'secara holistik', dan pengulangan 'selain itu'; variasikan panjang kalimat; ganti klaim abstrak dengan kata kerja konkret tanpa mengubah fakta inti.",
+      dokter_dokumen: "Audit dan perbaiki secara menyeluruh teks berikut: seragamkan tipografi, koreksi seluruh kesalahan PUEBI dan ejaan tidak baku, hilangkan frasa klise AI, tata ulang kalimat menjadi efektif, dan pastikan setiap alinea baru diawali 1x Tab serta rata kanan-kiri (Justify).",
       daftar_isi: "Konversikan struktur bab, subbab, dan topik dokumen berikut menjadi DAFTAR ISI formal berstandar karya ilmiah lengkap dengan dot leaders rapi (....) dan alokasi nomor halaman Romawi/Arab.",
       daftar_pustaka: "Susun dan rapikan teks rujukan/referensi berikut menjadi DAFTAR PUSTAKA baku berstandar APA 7th Edition (atau standar ilmiah relevan) yang diurutkan secara alfabetis (A-Z) dengan format hanging indent.",
       headings: "Restrukturisasi teks berikut dengan memetakan secara presisi hierarki judul: [JUDUL_1] untuk Bab/Bagian Utama, [JUDUL_2] untuk Sub-bab, [JUDUL_3] untuk Sub-subbab, dan pastikan setiap paragraf baru memiliki indentasi 1x Tab."

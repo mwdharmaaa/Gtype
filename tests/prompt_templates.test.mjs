@@ -2,11 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PromptTemplates } from "../src/core/prompt_templates.js";
 
-test("PromptTemplates directives expose live format engineering capability", () => {
+test("PromptTemplates directives expose live format engineering and anti-slop prose rules", () => {
   const discussDirective = PromptTemplates.getSystemDirective("discuss", {
     docTitle: "Skripsi Bab 1",
     fontFamily: "Arial",
-    fontSize: "11pt"
+    fontSize: "11pt",
+    writingFingerprint: {
+      styleSummary: "Rata-rata 14.5 kata/kalimat",
+      sampleAnchorParagraphs: ["Siswa kelas XII A2 mencatat transaksi jasa pada jurnal umum."]
+    }
   });
   assert.ok(discussDirective.includes("<<<FORMAT_AKSI>>>"));
   assert.ok(discussDirective.includes("setMargins"));
@@ -18,7 +22,14 @@ test("PromptTemplates directives expose live format engineering capability", () 
   assert.ok(discussDirective.includes("insertTableOfContents"));
   assert.ok(discussDirective.includes("formatByTarget"));
   assert.ok(discussDirective.includes("applyPreset"));
+  assert.ok(discussDirective.includes("ANTI-AI-SLOP"));
+  assert.ok(discussDirective.includes("STYLE MIRRORING"));
+  assert.ok(discussDirective.includes("Siswa kelas XII A2"));
 
   const writeDirective = PromptTemplates.getSystemDirective("write", null);
   assert.ok(writeDirective.includes("<<<FORMAT_AKSI>>>"));
+  assert.ok(writeDirective.includes("ANTI-AI-SLOP"));
+
+  const humanizePrompt = PromptTemplates.refine("Di era digital saat ini, siswa belajar.", "humanize");
+  assert.ok(humanizePrompt.includes("bebas dari gaya klise AI"));
 });
