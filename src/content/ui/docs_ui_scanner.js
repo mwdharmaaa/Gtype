@@ -24,11 +24,15 @@
   function isElementVisible(el) {
     if (!el || el.isConnected === false) return false;
     try {
-      const style = root.getComputedStyle ? root.getComputedStyle(el) : el.style;
+      if (el.getAttribute?.("aria-hidden") === "true") return false;
+      const inline = el.style;
+      if (inline && (inline.display === "none" || inline.visibility === "hidden" || inline.opacity === "0")) {
+        return false;
+      }
+      const style = root.getComputedStyle ? root.getComputedStyle(el) : inline;
       if (style && (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")) {
         return false;
       }
-      if (el.getAttribute?.("aria-hidden") === "true") return false;
       const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
       return !rect || rect.width > 0 || rect.height > 0;
     } catch {
@@ -39,8 +43,8 @@
   function getElementLabel(el) {
     if (!el) return "";
     return String(
-      el.innerText ||
       el.textContent ||
+      el.innerText ||
       el.getAttribute?.("aria-label") ||
       el.getAttribute?.("data-tooltip") ||
       el.getAttribute?.("title") ||
@@ -60,8 +64,7 @@
 
   function matchesElementText(el, regex) {
     const fields = [
-      el.innerText,
-      el.textContent,
+      el.textContent || el.innerText,
       el.getAttribute?.("aria-label"),
       el.getAttribute?.("data-tooltip"),
       el.getAttribute?.("title")
@@ -120,7 +123,7 @@
     if (found || timeoutMs <= 0) return found;
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 80));
       found = resolveOnce(selector, options);
       if (found) return found;
     }

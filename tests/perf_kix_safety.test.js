@@ -235,3 +235,63 @@ test("AutoTyper yields periodically during long typeText, skips redundant focusE
   assert.equal(insertMenuClicks, 0, "Must not repeat legacy Insert menu click after GTyipeDocsUiDriver already failed");
   delete globalThis.GTyipeDocsUiDriver;
 });
+
+test("DocsDomHelpers.dispatchEditorShortcut fires once without iframe ancestor bubbling and DocsUiScanner throttles polling", async () => {
+  let keydownCount = 0;
+  let computedCalls = 0;
+  const target = {
+    isConnected: true,
+    dispatchEvent(e) {
+      if (e.type === "keydown") keydownCount += 1;
+      return true;
+    }
+  };
+  const body = { dispatchEvent(e) { if (e.type === "keydown") keydownCount += 1; return true; } };
+  const ifrDoc = { body, dispatchEvent(e) { if (e.type === "keydown") keydownCount += 1; return true; }, querySelector: () => target };
+  const iframe = { contentDocument: ifrDoc, contentWindow: { focus() {} } };
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.getComputedStyle = () => {
+    computedCalls += 1;
+    return { display: "block", visibility: "visible", opacity: "1" };
+  };
+  globalThis.AutoTyper = {
+    getEditorTarget: () => target,
+    getEditorIframe: () => iframe
+  };
+  globalThis.document = {
+    activeElement: target,
+    body: target,
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => []
+  };
+
+  delete globalThis.GTyipeDomHelpers;
+  delete require.cache[require.resolve("../src/content/format/docs_dom_helpers.js")];
+  require("../src/content/format/docs_dom_helpers.js");
+
+  globalThis.GTyipeDomHelpers.dispatchEditorShortcut("a", "KeyA", 65, { ctrlKey: true });
+  assert.equal(keydownCount, 1, `Expected single keydown dispatch from dispatchEditorShortcut, got ${keydownCount}`);
+
+  delete globalThis.GTyipeDocsUiScanner;
+  delete require.cache[require.resolve("../src/content/ui/docs_ui_scanner.js")];
+  const scanner = require("../src/content/ui/docs_ui_scanner.js");
+
+  const hiddenNode = {
+    isConnected: true,
+    style: { display: "none", visibility: "visible" },
+    getAttribute: () => null
+  };
+  assert.equal(scanner.isElementVisible(hiddenNode), false);
+  assert.equal(computedCalls, 0, "isElementVisible should short-circuit inline display:none without getComputedStyle");
+
+  let queryCount = 0;
+  globalThis.document.querySelectorAll = () => { queryCount += 1; return []; };
+  await scanner.findUiElement("text=NotPresent", 180);
+  assert.ok(queryCount <= 4, `Expected throttled polling (<= 4 queries in 180ms), got ${queryCount}`);
+});

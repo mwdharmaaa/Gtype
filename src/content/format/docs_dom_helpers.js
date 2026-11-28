@@ -98,7 +98,8 @@
   function dispatchEditorShortcut(key, code, keyCode, mods = {}) {
     const tgt = root.AutoTyper?.getEditorTarget?.() || document.activeElement || document.body;
     const ifr = root.AutoTyper?.getEditorIframe?.();
-    const targets = [tgt, ifr?.contentDocument?.body, ifr?.contentDocument].filter(Boolean);
+    const primaryTarget = tgt || ifr?.contentDocument?.body || ifr?.contentDocument;
+    if (!primaryTarget) return false;
     const payload = {
       key,
       code,
@@ -112,13 +113,13 @@
       cancelable: true,
       composed: true
     };
-    for (const t of targets) {
-      try {
-        t.dispatchEvent(new KeyboardEvent("keydown", payload));
-        t.dispatchEvent(new KeyboardEvent("keyup", payload));
-      } catch {}
+    try {
+      primaryTarget.dispatchEvent(new KeyboardEvent("keydown", payload));
+      primaryTarget.dispatchEvent(new KeyboardEvent("keyup", payload));
+      return true;
+    } catch {
+      return false;
     }
-    return targets.length > 0;
   }
 
   function selectAllDocument() {
