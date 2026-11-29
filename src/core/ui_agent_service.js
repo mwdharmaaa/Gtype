@@ -92,6 +92,24 @@ export const UiAgentService = {
     }
   },
 
+  parseUiPlanResponse(raw) {
+    const cleaned = String(raw || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    if (!cleaned) return { done: true, rationale: "Empty response" };
+    try {
+      const parsed = JSON.parse(cleaned);
+      return parsed && typeof parsed === "object" ? parsed : { done: true, rationale: "Invalid response" };
+    } catch {
+      const objMatch = cleaned.match(/\{[\s\S]*\}/);
+      if (objMatch) {
+        try {
+          const recovered = JSON.parse(objMatch[0]);
+          if (recovered && typeof recovered === "object") return recovered;
+        } catch {}
+      }
+      return { done: true, rationale: "Invalid JSON response" };
+    }
+  },
+
   async planNextUiStep(settings, { goal, step, uiState, history = [] }) {
     const prompt = [
       "Kamu adalah autonomous Google Docs UI controller seperti Extester.",
@@ -105,8 +123,6 @@ export const UiAgentService = {
     ].join("\n");
 
     const raw = await AIClient.generate(settings, prompt);
-    const cleaned = String(raw || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-    const parsed = JSON.parse(cleaned);
-    return parsed && typeof parsed === "object" ? parsed : { done: true, rationale: "Invalid response" };
+    return this.parseUiPlanResponse(raw);
   }
 };
