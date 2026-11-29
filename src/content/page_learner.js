@@ -25,6 +25,22 @@
       return cleaned || "Dokumen Google Docs";
     },
 
+    isHeaderOrFooterElement(el) {
+      if (window.CursorNavigator?.isHeaderOrFooterNode) {
+        return window.CursorNavigator.isHeaderOrFooterNode(el);
+      }
+      if (!el || typeof el.closest !== "function") return false;
+      try {
+        return Boolean(
+          el.closest(
+            ".kix-page-header, .kix-page-footer, .kix-header-footer, .docs-headerfooter-bar, .kix-header-footer-bar, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface']"
+          )
+        );
+      } catch {
+        return false;
+      }
+    },
+
     /**
      * Ekstraksi teks lengkap, outline, statistik, dan titik henti penulisan dokumen.
      */
@@ -32,10 +48,11 @@
       const docTitle = this.getDocTitle();
       const paragraphs = [];
 
-      // 1. Primary: Ambil setiap alinea dari .kix-paragraphrenderer
+      // 1. Primary: Ambil setiap alinea dari .kix-paragraphrenderer (kecuali header/footer)
       const rendererNodes = document.querySelectorAll(".kix-paragraphrenderer");
       if (rendererNodes && rendererNodes.length > 0) {
         for (const node of rendererNodes) {
+          if (this.isHeaderOrFooterElement(node)) continue;
           const raw = (node.textContent || node.innerText || "")
             .replace(/\u00A0/g, " ")
             .replace(/\u200B/g, "")
@@ -51,6 +68,7 @@
         const lineNodes = document.querySelectorAll(".kix-lineview");
         let currentPara = [];
         for (const line of lineNodes) {
+          if (this.isHeaderOrFooterElement(line)) continue;
           const raw = (line.textContent || line.innerText || "")
             .replace(/\u00A0/g, " ")
             .replace(/\u200B/g, "")
@@ -71,6 +89,7 @@
       if (paragraphs.length === 0) {
         const canvasNodes = document.querySelectorAll(".kix-canvas-tile-content [aria-label], .kix-page-content-wrapper [aria-label]");
         for (const node of canvasNodes) {
+          if (this.isHeaderOrFooterElement(node)) continue;
           const raw = (node.getAttribute?.("aria-label") || "").replace(/\u00A0/g, " ").replace(/\u200B/g, "").trim();
           if (raw && raw.length > 1) {
             paragraphs.push(raw);
