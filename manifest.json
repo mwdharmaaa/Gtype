@@ -60,6 +60,7 @@
         "src/content/typer/editor_bridge.js",
         "src/content/typer/draft_parser.js",
         "src/content/typer/keystroke_engine.js",
+        "src/content/typer/toolbar_formatter.js",
         "src/content/auto_typer.js",
         "src/content/format/docs_dom_helpers.js",
         "src/content/format/page_setup_formatter.js",

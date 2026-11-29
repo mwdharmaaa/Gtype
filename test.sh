@@ -20,6 +20,7 @@ test -f src/content/ui/docs_ui_driver.js || { echo "[x] Missing docs_ui_driver.j
 test -f src/content/typer/editor_bridge.js || { echo "[x] Missing editor_bridge.js"; exit 1; }
 test -f src/content/typer/draft_parser.js || { echo "[x] Missing draft_parser.js"; exit 1; }
 test -f src/content/typer/keystroke_engine.js || { echo "[x] Missing keystroke_engine.js"; exit 1; }
+test -f src/content/typer/toolbar_formatter.js || { echo "[x] Missing toolbar_formatter.js"; exit 1; }
 test -f src/content/auto_typer.js || { echo "[x] Missing auto_typer.js"; exit 1; }
 test -f src/content/format/docs_dom_helpers.js || { echo "[x] Missing docs_dom_helpers.js"; exit 1; }
 test -f src/content/format/page_setup_formatter.js || { echo "[x] Missing page_setup_formatter.js"; exit 1; }

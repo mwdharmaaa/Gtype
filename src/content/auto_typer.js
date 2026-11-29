@@ -26,6 +26,9 @@
   const getKeystrokeEngine = () =>
     globalThis.GTyipeKeystrokeEngine ||
     (typeof require === "function" ? require("./typer/keystroke_engine.js") : null);
+  const getToolbarFormatter = () =>
+    globalThis.GTyipeToolbarFormatter ||
+    (typeof require === "function" ? require("./typer/toolbar_formatter.js") : null);
 
   const AutoTyper = {
     isTyping: false,
@@ -54,529 +57,65 @@
       return getDraftParser()?.cleanMarkdownForDocs(text) || "";
     },
 
-    /**
-     * Memeriksa status tebal (Bold) aktual dari toolbar Google Docs.
-     */
     isBoldActive() {
-      try {
-        const boldBtn = document.getElementById("boldButton") ||
-                        document.querySelector("#boldButton, [aria-label*='Tebal'], [aria-label*='Bold']");
-        if (boldBtn) {
-          const ariaPressed = boldBtn.getAttribute("aria-pressed");
-          const ariaChecked = boldBtn.getAttribute("aria-checked");
-          if (ariaPressed !== null) return ariaPressed === "true";
-          if (ariaChecked !== null) return ariaChecked === "true";
-          return boldBtn.classList.contains("goog-toolbar-button-checked") ||
-                 boldBtn.classList.contains("docs-material-button-checked");
-        }
-      } catch {}
-      return false;
+      return Boolean(getToolbarFormatter()?.isBoldActive());
     },
 
-    /**
-     * Mengatur status tebal huruf (Bold / Unbold).
-     * Mencegah pembatalan ganda (anti-double-toggle):
-     * Memeriksa status nyata toolbar Docs terlebih dahulu,
-     * hanya mengeksekusi tepat satu aksi (klik tombol toolbar atau Ctrl+B fallback),
-     * dan tidak pernah memicu keduanya sekaligus yang menyebabkan bold batal (on lalu off).
-     */
     async setBold(shouldBeBold, target = null, iframe = null) {
-      try {
-        const targetBool = Boolean(shouldBeBold);
-        if (this.currentBold === targetBool) {
-          return targetBool;
-        }
-        const boldBtn = document.getElementById("boldButton") ||
-                        document.querySelector("#boldButton, [aria-label*='Tebal (Ctrl+B)'], [aria-label*='Bold (Ctrl+B)'], [aria-label*='Tebal'], [aria-label*='Bold']");
-
-        const current = this.isBoldActive();
-        if (current === targetBool) {
-          this.currentBold = targetBool;
-          return targetBool;
-        }
-
-        // Jalankan HANYA SATU metode toggle untuk mencegah pembatalan ganda (anti-double-toggle)!
-        let toggled = false;
-        if (boldBtn) {
-          // Klik tombol toolbar Bold menggunakan urutan pointer/mouse yang bersih
-          const opts = { bubbles: true, cancelable: true, view: window };
-          boldBtn.dispatchEvent(new MouseEvent("mousedown", opts));
-          boldBtn.dispatchEvent(new MouseEvent("mouseup", opts));
-          boldBtn.dispatchEvent(new MouseEvent("click", opts));
-
-          // Verifikasi apakah state toolbar sudah berubah sesuai target
-          if (this.isBoldActive() === targetBool) {
-            toggled = true;
-          }
-        }
-
-        // Fallback: HANYA jika tombol toolbar tidak merespons, dispatch Ctrl+B satu kali
-        if (!toggled) {
-          const tgt = target || this.getEditorTarget();
-          if (tgt) {
-            tgt.dispatchEvent(new KeyboardEvent("keydown", {
-              key: "b",
-              code: "KeyB",
-              keyCode: 66,
-              which: 66,
-              ctrlKey: true,
-              bubbles: true,
-              cancelable: true,
-              composed: true
-            }));
-            tgt.dispatchEvent(new KeyboardEvent("keyup", {
-              key: "b",
-              code: "KeyB",
-              keyCode: 66,
-              which: 66,
-              ctrlKey: true,
-              bubbles: true,
-              cancelable: true,
-              composed: true
-            }));
-          }
-        }
-
-        this.currentBold = targetBool;
-        this.focusEditor();
-        return targetBool;
-      } catch (err) {
-        console.warn("[AutoTyper] setBold error:", err);
-      }
+      return getToolbarFormatter()?.setBold(shouldBeBold, target, iframe, this);
     },
 
-    /**
-     * Helper untuk mengklik elemen kontrol Docs dengan rangkaian pointer/mouse event lengkap.
-     * Menjamin Google Closure Component mendeteksi interaksi tombol secara andal.
-     */
     clickElement(el) {
-      if (!el) return false;
-      try {
-        const rect = el.getBoundingClientRect();
-        const clientX = rect.left + Math.max(1, rect.width / 2);
-        const clientY = rect.top + Math.max(1, rect.height / 2);
-        const opts = {
-          bubbles: true,
-          cancelable: true,
-          view: window,
-          clientX,
-          clientY
-        };
-        el.dispatchEvent(new PointerEvent("pointerdown", opts));
-        el.dispatchEvent(new MouseEvent("mousedown", opts));
-        el.dispatchEvent(new PointerEvent("pointerup", opts));
-        el.dispatchEvent(new MouseEvent("mouseup", opts));
-        el.dispatchEvent(new MouseEvent("click", opts));
-        if (typeof el.click === "function") {
-          el.click();
-        }
-        return true;
-      } catch {
-        try {
-          if (typeof el.click === "function") {
-            el.click();
-            return true;
-          }
-        } catch {}
-      }
-      return false;
+      return Boolean(getToolbarFormatter()?.clickElement(el));
     },
 
-    /**
-     * Membaca ukuran font aktif secara nyata dari toolbar Google Docs.
-     * MENGGUNAKAN SELECTOR KHUSUS FONT SIZE (DILARANG query generic combo button agar tidak salah baca zoom 100%!).
-     */
     getActualFontSize() {
-      try {
-        // 1. Selector ID langsung elemen input font size (standar Google Docs)
-        const directInput = document.getElementById("fontSizeInputElement");
-        if (directInput) {
-          const val = parseInt(directInput.value || directInput.getAttribute("value"), 10);
-          if (val && !isNaN(val) && val >= 6 && val <= 100) return val;
-        }
-
-        // 2. Input yang scoped di dalam container font size Docs
-        const scopedInput = document.querySelector(
-          "#fontSizeSelect input, .docs-font-size-inc-dec-combobox input, [id*='fontSize'] input"
-        );
-        if (scopedInput) {
-          const val = parseInt(scopedInput.value || scopedInput.getAttribute("value"), 10);
-          if (val && !isNaN(val) && val >= 6 && val <= 100) return val;
-        }
-
-        // 3. Baca teks container combo button font size
-        const fontContainer = document.getElementById("fontSizeSelect") ||
-                              document.querySelector(".docs-font-size-inc-dec-combobox");
-        if (fontContainer) {
-          const txt = fontContainer.textContent || fontContainer.innerText || "";
-          const m = txt.match(/\b(\d{1,2})\b/);
-          if (m) {
-            const val = parseInt(m[1], 10);
-            if (val >= 6 && val <= 100) return val;
-          }
-        }
-
-        // 4. Fallback ke state internal jika sudah ada
-        if (this.currentFontSize && !isNaN(this.currentFontSize)) {
-          return this.currentFontSize;
-        }
-      } catch (err) {
-        console.warn("[AutoTyper] getActualFontSize warning:", err);
-      }
-      return 12;
+      return getToolbarFormatter()?.getActualFontSize(this) ?? 12;
     },
 
-    /**
-     * Input langsung angka font size ke input toolbar Google Docs (#fontSizeInputElement).
-     */
     setDirectFontSizeInput(targetPt) {
-      try {
-        const input = document.getElementById("fontSizeInputElement") ||
-                      document.querySelector("#fontSizeSelect input, .docs-font-size-inc-dec-combobox input");
-        if (!input) return false;
-        const st = window.getComputedStyle ? window.getComputedStyle(input) : input.style;
-        if (st && (st.display === "none" || st.visibility === "hidden")) return false;
-
-        input.focus();
-        if (typeof input.select === "function") {
-          input.select();
-        }
-
-        // Hanya jalankan execCommand jika input benar-benar memegang activeElement (cegah memilih judul dokumen!)
-        if (document.activeElement === input) {
-          try {
-            document.execCommand("selectAll", false, null);
-            document.execCommand("insertText", false, String(targetPt));
-          } catch {}
-        }
-
-        input.value = String(targetPt);
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-
-        const enterOpts = {
-          key: "Enter",
-          code: "Enter",
-          keyCode: 13,
-          which: 13,
-          bubbles: true,
-          cancelable: true
-        };
-        input.dispatchEvent(new KeyboardEvent("keydown", enterOpts));
-        input.dispatchEvent(new KeyboardEvent("keypress", enterOpts));
-        input.dispatchEvent(new KeyboardEvent("keyup", enterOpts));
-
-        return true;
-      } catch (err) {
-        console.warn("[AutoTyper] setDirectFontSizeInput warning:", err);
-        return false;
-      }
+      return Boolean(getToolbarFormatter()?.setDirectFontSizeInput(targetPt));
     },
 
-    /**
-     * Kirimkan pintasan keyboard universal Google Docs untuk menaikkan/menurunkan ukuran font 1 pt.
-     * Inc: Ctrl+Shift+. (Period / >)
-     * Dec: Ctrl+Shift+, (Comma / <)
-     */
     sendFontStepShortcut(direction = "inc", target = null, iframe = null) {
-      const tgt = target || this.getEditorTarget();
-      const ifr = iframe || this.getEditorIframe();
-      const isInc = direction === "inc";
-
-      const keyChar = isInc ? ">" : "<";
-      const codeStr = isInc ? "Period" : "Comma";
-      const keyCodeNum = isInc ? 190 : 188;
-
-      const primaryTarget = tgt || ifr?.contentDocument?.body || ifr?.contentDocument;
-      if (!primaryTarget) return;
-      try {
-        primaryTarget.dispatchEvent(new KeyboardEvent("keydown", {
-          key: keyChar,
-          code: codeStr,
-          keyCode: keyCodeNum,
-          which: keyCodeNum,
-          ctrlKey: true,
-          shiftKey: true,
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-        primaryTarget.dispatchEvent(new KeyboardEvent("keyup", {
-          key: keyChar,
-          code: codeStr,
-          keyCode: keyCodeNum,
-          which: keyCodeNum,
-          ctrlKey: true,
-          shiftKey: true,
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-      } catch {}
+      return getToolbarFormatter()?.sendFontStepShortcut(direction, target, iframe);
     },
 
-    /**
-     * Mengatur Ukuran Font Google Docs secara presisi ke targetPt (16, 14, atau 12).
-     * Mencegah runaway drift: jika sudah di ukuran target, langsung no-op.
-     */
     async changeFontSize(targetPt, target = null, iframe = null) {
-      const tgtPt = parseInt(targetPt, 10) || 12;
-
-      // 0. State Guard: jika state internal sudah di target, JANGAN SENTUH APAPUN!
-      if (this.currentFontSize === tgtPt) {
-        return tgtPt;
-      }
-
-      // 1. Cek toolbar nyata
-      const actualNow = this.getActualFontSize();
-      if (actualNow === tgtPt) {
-        this.currentFontSize = tgtPt;
-        return tgtPt;
-      }
-
-      const cur = (this.currentFontSize && !isNaN(this.currentFontSize)) ? this.currentFontSize : actualNow;
-      const diff = tgtPt - cur;
-
-      // 2. Jalankan Direct Input ke input box Docs lalu beri jeda singkat agar Google Docs commit Enter
-      const directSent = this.setDirectFontSizeInput(tgtPt);
-      if (directSent) {
-        await new Promise((r) => setTimeout(r, 12));
-      }
-
-      const afterDirect = this.getActualFontSize();
-      if (afterDirect === tgtPt) {
-        this.currentFontSize = tgtPt;
-        this.focusEditor();
-        return tgtPt;
-      }
-
-      // 3. Fallback: Gunakan tombol Increment (+) atau Decrement (-) serta keyboard shortcut
-      if (diff !== 0) {
-        const isInc = diff > 0;
-        const btnId = isInc ? "fontSizeIncrement" : "fontSizeDecrement";
-        const btn = document.getElementById(btnId) ||
-                    document.querySelector(isInc
-                      ? "[aria-label*='Besarkan ukuran font'], [aria-label*='Increase font size'], .docs-font-size-inc-button"
-                      : "[aria-label*='Kecilkan ukuran font'], [aria-label*='Decrease font size'], .docs-font-size-dec-button");
-
-        const steps = Math.abs(diff);
-        for (let s = 0; s < steps; s++) {
-          let clicked = false;
-          if (btn) {
-            clicked = this.clickElement(btn);
-          }
-          if (!clicked) {
-            this.sendFontStepShortcut(isInc ? "inc" : "dec", target, iframe);
-          }
-        }
-      }
-
-      this.currentFontSize = tgtPt;
-      this.focusEditor();
-      return tgtPt;
+      return getToolbarFormatter()?.changeFontSize(targetPt, target, iframe, this) ?? targetPt;
     },
 
-    /**
-     * Kalibrasi dokumen ke standar resmi skripsi: 12 pt.
-     * Sangat berguna untuk memulihkan dokumen yang sebelumnya terketik 19 pt / ukuran salah.
-     */
     async calibrateTo12(target = null, iframe = null) {
-      const actual = this.getActualFontSize();
-      this.currentFontSize = actual;
-      await this.changeFontSize(12, target, iframe);
-      this.currentFontSize = 12;
-      await this.setBold(false, target, iframe);
-      this.applyAlignment("justify", target, iframe);
-      return 12;
+      return getToolbarFormatter()?.calibrateTo12(target, iframe, this) ?? 12;
     },
 
     stepFontSize(direction = "inc", target = null, iframe = null) {
-      const isInc = direction === "inc";
-      const btnId = isInc ? "fontSizeIncrement" : "fontSizeDecrement";
-      const btn = document.getElementById(btnId) ||
-                  document.querySelector(isInc
-                    ? "[aria-label*='Besarkan ukuran font'], [aria-label*='Increase font size']"
-                    : "[aria-label*='Kecilkan ukuran font'], [aria-label*='Decrease font size']");
-      if (btn && this.clickElement(btn)) {
-        if (this.currentFontSize) {
-          this.currentFontSize += (isInc ? 1 : -1);
-        }
-        return;
-      }
-      this.sendFontStepShortcut(direction, target, iframe);
-      if (this.currentFontSize) {
-        this.currentFontSize += (isInc ? 1 : -1);
-      }
+      return getToolbarFormatter()?.stepFontSize(direction, target, iframe, this);
     },
 
-    /**
-     * Alias backward-compatible setFontSize
-     */
     setFontSize(sizePt, target = null, iframe = null) {
       return this.changeFontSize(sizePt, target, iframe);
     },
 
-    /**
-     * Terapkan Perataan Paragraf Google Docs:
-     * - Center: Ctrl+Shift+E (Judul Utama & Judul Bab)
-     * - Left: Ctrl+Shift+L (Sub-bab & Entri Daftar Isi)
-     * - Justify: Ctrl+Shift+J (Paragraf Isi Rata Kanan-Kiri)
-     */
     applyAlignment(align = "justify", target = null, iframe = null) {
-      if (this.currentAlign === align) {
-        return true;
-      }
-
-      const tgt = target || this.getEditorTarget();
-      const ifr = iframe || this.getEditorIframe();
-
-      const config = {
-        center: {
-          key: "E", code: "KeyE", keyCode: 69,
-          cmd: "justifyCenter",
-          btnSelectors: ["#alignCenter", "[aria-label*='Rata tengah']", "[aria-label*='Center align']", ".docs-icon-align-center"]
-        },
-        left: {
-          key: "L", code: "KeyL", keyCode: 76,
-          cmd: "justifyLeft",
-          btnSelectors: ["#alignLeft", "[aria-label*='Rata kiri']", "[aria-label*='Left align']", ".docs-icon-align-left"]
-        },
-        justify: {
-          key: "J", code: "KeyJ", keyCode: 74,
-          cmd: "justifyFull",
-          btnSelectors: ["#alignJustify", "[aria-label*='Rata kanan kiri']", "[aria-label*='Justify']", ".docs-icon-align-justify"]
-        }
-      }[align] || {
-        key: "J", code: "KeyJ", keyCode: 74,
-        cmd: "justifyFull",
-        btnSelectors: ["#alignJustify", "[aria-label*='Rata kanan kiri']", "[aria-label*='Justify']", ".docs-icon-align-justify"]
-      };
-
-      // 1. Coba klik tombol toolbar perataan jika ada
-      let clickedToolbarBtn = false;
-      try {
-        let btn = null;
-        for (const sel of config.btnSelectors) {
-          btn = document.querySelector(sel);
-          if (btn) break;
-        }
-        if (btn) {
-          const isChecked =
-            btn.getAttribute("aria-pressed") === "true" ||
-            btn.getAttribute("aria-checked") === "true" ||
-            btn.classList.contains("goog-toolbar-button-checked") ||
-            btn.classList.contains("docs-material-button-checked");
-          if (!isChecked) {
-            this.clickElement(btn);
-            clickedToolbarBtn = true;
-          }
-        }
-      } catch {}
-
-      // 2. Dispatch shortcut Google Docs ke target editor
-      if (tgt) {
-        try {
-          tgt.dispatchEvent(new KeyboardEvent("keydown", {
-            key: config.key,
-            code: config.code,
-            keyCode: config.keyCode,
-            which: config.keyCode,
-            ctrlKey: true,
-            shiftKey: true,
-            bubbles: true,
-            cancelable: true,
-            composed: true
-          }));
-          tgt.dispatchEvent(new KeyboardEvent("keyup", {
-            key: config.key,
-            code: config.code,
-            keyCode: config.keyCode,
-            which: config.keyCode,
-            ctrlKey: true,
-            shiftKey: true,
-            bubbles: true,
-            cancelable: true,
-            composed: true
-          }));
-        } catch {}
-      }
-
-      if (clickedToolbarBtn) {
-        this.focusEditor();
-      }
-      this.currentAlign = align;
-      return true;
+      return Boolean(getToolbarFormatter()?.applyAlignment(align, target, iframe, this));
     },
 
     applyJustifyAlignment(target = null, iframe = null) {
       return this.applyAlignment("justify", target, iframe);
     },
 
-    /**
-     * Memastikan teks kembali ke standar normal (12 pt, unbold, Justified).
-     */
     ensureNormalFont(target = null, iframe = null) {
       this.setBold(false, target, iframe);
       this.applyAlignment("justify", target, iframe);
     },
 
-    /**
-     * Menghilangkan popup spellcheck Google Docs jika sempat muncul.
-     */
     dismissSpellPopup() {
-      try {
-        const popups = document.querySelectorAll('.docsSpellWizCheckupSurface, [class*="docsSpellWiz"], [class*="SpellWiz"], .docs-spell-bubble');
-        for (const p of popups) {
-          const container = p.closest(".docs-bubble, .docs-callout-bubble") || p;
-          container.style.display = "none";
-          container.style.visibility = "hidden";
-          container.style.pointerEvents = "none";
-        }
-      } catch {}
+      return getToolbarFormatter()?.dismissSpellPopup();
     },
 
-    /**
-     * Terapkan Format Judul Google Docs (Heading 1..6 / Normal Text)
-     */
-    applyHeading(level = 0, target = null, iframe = null) {
-      const tgt = target || this.getEditorTarget();
-      if (!tgt) return false;
-
-      const lvl = Math.max(0, Math.min(6, parseInt(level, 10) || 0));
-      const keyStr = String(lvl);
-      const charCode = 48 + lvl;
-      const codeStr = lvl === 0 ? "Digit0" : `Digit${lvl}`;
-
-      try {
-        tgt.dispatchEvent(new KeyboardEvent("keydown", {
-          key: keyStr,
-          code: codeStr,
-          keyCode: charCode,
-          which: charCode,
-          ctrlKey: true,
-          altKey: true,
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-
-        tgt.dispatchEvent(new KeyboardEvent("keyup", {
-          key: keyStr,
-          code: codeStr,
-          keyCode: charCode,
-          which: charCode,
-          ctrlKey: true,
-          altKey: true,
-          bubbles: true,
-          cancelable: true,
-          composed: true
-        }));
-
-        return true;
-      } catch (err) {
-        console.warn("[AutoTyper] applyHeading failed:", err);
-        return false;
-      }
+    applyHeading(level = 0, target = null) {
+      return Boolean(getToolbarFormatter()?.applyHeading(level, target));
     },
 
     insertNewline(target = null, iframe = null) {
@@ -587,153 +126,12 @@
       return this.insertNewline(target, iframe);
     },
 
-    /**
-     * Sisipkan Page Break Google Docs (Ctrl+Enter) agar Bab baru dimulai di halaman baru.
-     */
     triggerSingleMenuClick(el) {
-      if (!el) return false;
-      if (window.GTyipeDocsUiDriver && typeof window.GTyipeDocsUiDriver.clickElement === "function") {
-        return window.GTyipeDocsUiDriver.clickElement(el, { singleToggle: true });
-      }
-      try {
-        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: 10, height: 10 };
-        const opts = {
-          bubbles: true,
-          cancelable: true,
-          view: window,
-          clientX: rect.left + Math.max(1, rect.width / 2),
-          clientY: rect.top + Math.max(1, rect.height / 2)
-        };
-        if (typeof PointerEvent !== "undefined") el.dispatchEvent(new PointerEvent("pointerdown", opts));
-        el.dispatchEvent(new MouseEvent("mousedown", opts));
-        if (typeof PointerEvent !== "undefined") el.dispatchEvent(new PointerEvent("pointerup", opts));
-        el.dispatchEvent(new MouseEvent("mouseup", opts));
-        el.dispatchEvent(new MouseEvent("click", opts));
-        return true;
-      } catch {
-        return false;
-      }
+      return Boolean(getToolbarFormatter()?.triggerSingleMenuClick(el));
     },
 
     async insertPageBreak(target = null, iframe = null) {
-      let driverAttempted = false;
-      // 1. Primary: Gunakan Extester-style Docs UI Driver (menu-path hover/focus/ArrowRight -> omnibox search -> MAIN world)
-      if (window.GTyipeDocsUiDriver && typeof window.GTyipeDocsUiDriver.insertPageBreak === "function") {
-        driverAttempted = true;
-        try {
-          const driverRes = await window.GTyipeDocsUiDriver.insertPageBreak();
-          if (driverRes && driverRes.success) {
-            await new Promise((r) => setTimeout(r, 60));
-            this.focusEditor();
-            return true;
-          }
-        } catch {}
-      }
-
-      // 1b. Legacy DOM fallback (hanya jika DocsUiDriver belum tersedia agar tidak mengklik menu dua kali)
-      // Wajib single-click agar Closure ToolbarMenuButton tidak ter-toggle buka lalu langsung tertutup lagi.
-      const insertMenu = !driverAttempted && (document.getElementById("docs-insert-menu") ||
-                         document.querySelector("#docs-insert-menu, [aria-label='Insert'], [aria-label='Sisipkan']"));
-      if (insertMenu) {
-        try {
-          this.triggerSingleMenuClick(insertMenu);
-          const isMenuItemVisible = (item) => {
-            try {
-              const st = window.getComputedStyle ? window.getComputedStyle(item) : item.style;
-              if (st && (st.display === "none" || st.visibility === "hidden")) return false;
-              const r = item.getBoundingClientRect ? item.getBoundingClientRect() : null;
-              return !r || r.width > 0 || r.height > 0;
-            } catch {
-              return true;
-            }
-          };
-          const findMenuItem = (re, filterOpts = {}) => {
-            const items = document.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='option']");
-            for (const item of items) {
-              if (!isMenuItemVisible(item)) continue;
-              if (filterOpts.excludeItem && item === filterOpts.excludeItem) continue;
-              if (filterOpts.requireLeaf && item.getAttribute?.("aria-haspopup") === "true") continue;
-              if (filterOpts.excludeContainer && item.closest?.("[role='menu'], .goog-menu") === filterOpts.excludeContainer) continue;
-              const txt = (item.textContent || item.innerText || item.getAttribute("aria-label") || "").trim();
-              if (re.test(txt)) return item;
-            }
-            return null;
-          };
-          const waitMenu = async (re, maxMs = 600, filterOpts = {}) => {
-            const start = Date.now();
-            while (Date.now() - start <= maxMs) {
-              const m = findMenuItem(re, filterOpts);
-              if (m) return m;
-              await new Promise((r) => setTimeout(r, 20));
-            }
-            return null;
-          };
-
-          const breakMenu = await waitMenu(/^(?:break|pemisah|batas(?:\s+halaman)?|jeda)\b|\b(?:break|pemisah|batas\s+halaman)\b/i, 600);
-          if (breakMenu) {
-            const parentMenuContainer = breakMenu.closest?.("[role='menu'], .goog-menu") || null;
-            try {
-              const rect = breakMenu.getBoundingClientRect ? breakMenu.getBoundingClientRect() : { left: 10, top: 10, width: 40, height: 20 };
-              const mOpts = { bubbles: true, cancelable: true, view: window, clientX: rect.left + 10, clientY: rect.top + 8 };
-              breakMenu.dispatchEvent(new MouseEvent("mouseenter", mOpts));
-              breakMenu.dispatchEvent(new MouseEvent("mouseover", mOpts));
-              breakMenu.dispatchEvent(new MouseEvent("mousemove", mOpts));
-              const rightOpts = { key: "ArrowRight", code: "ArrowRight", keyCode: 39, which: 39, bubbles: true, cancelable: true };
-              breakMenu.dispatchEvent(new KeyboardEvent("keydown", rightOpts));
-              breakMenu.dispatchEvent(new KeyboardEvent("keyup", rightOpts));
-            } catch {}
-
-            const leafFilter = { excludeItem: breakMenu, requireLeaf: true, excludeContainer: parentMenuContainer };
-            let pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 350, leafFilter);
-            if (!pageBreakItem) {
-              this.triggerSingleMenuClick(breakMenu);
-              pageBreakItem = await waitMenu(/page\s*break|pemisah\s*halaman|batas\s*halaman|halaman\s*baru/i, 400, leafFilter);
-            }
-            if (pageBreakItem) {
-              this.triggerSingleMenuClick(pageBreakItem);
-              await new Promise((r) => setTimeout(r, 60));
-              this.focusEditor();
-              return true;
-            }
-          }
-          // Tutup menu Sisipkan jika item tidak ditemukan agar tidak memblokir toolbar Docs
-          try {
-            const escOpts = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true };
-            insertMenu.dispatchEvent(new KeyboardEvent("keydown", escOpts));
-            document.dispatchEvent(new KeyboardEvent("keydown", escOpts));
-          } catch {}
-          await new Promise((r) => setTimeout(r, 20));
-        } catch {}
-      }
-
-      // 2. Fallback: Dispatch single Ctrl+Enter jika menu native tidak tersedia
-      let tgt = target;
-      let ifr = iframe;
-      if (!tgt || !tgt.isConnected) {
-        this.focusEditor();
-        tgt = this.getEditorTarget();
-        ifr = this.getEditorIframe();
-      }
-      const dispatchTarget = tgt || ifr?.contentDocument?.body || ifr?.contentDocument;
-      if (!dispatchTarget) return false;
-
-      const opts = {
-        key: "Enter",
-        code: "Enter",
-        keyCode: 13,
-        which: 13,
-        ctrlKey: true,
-        bubbles: true,
-        cancelable: true,
-        composed: true
-      };
-      try {
-        dispatchTarget.dispatchEvent(new KeyboardEvent("keydown", opts));
-        dispatchTarget.dispatchEvent(new KeyboardEvent("keyup", opts));
-        return true;
-      } catch {
-        return false;
-      }
+      return Boolean(await getToolbarFormatter()?.insertPageBreak(target, iframe));
     },
 
     insertTab(target = null, iframe = null) {
