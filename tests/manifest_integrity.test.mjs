@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+
+test("manifest.json, sidepanel.html, and content_scripts maintain valid paths and dependency load order", () => {
+  const manifestPath = path.join(ROOT, "manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+
+  assert.equal(manifest.manifest_version, 3);
+  assert.ok(fs.existsSync(path.join(ROOT, manifest.background.service_worker)));
+  assert.ok(fs.existsSync(path.join(ROOT, manifest.side_panel.default_path)));
+
+  for (const iconPath of Object.values(manifest.icons || {})) {
+    assert.ok(fs.existsSync(path.join(ROOT, iconPath)), `Missing icon: ${iconPath}`);
+  }
+
+  const jsFiles = manifest.content_scripts.flatMap((cs) => cs.js || []);
+  const cssFiles = manifest.content_scripts.flatMap((cs) => cs.css || []);
+  for (const rel of [...jsFiles, ...cssFiles]) {
+    assert.ok(fs.existsSync(path.join(ROOT, rel)), `Missing content asset: ${rel}`);
+  }
+
+  // Dependency order assertions
+  const idx = (file) => jsFiles.indexOf(file);
+  assert.ok(idx("src/shared/format_protocol.js") > idx("src/shared/format_presets.js"));
+  assert.ok(idx("src/shared/format_protocol.js") > idx("src/shared/format_protocol_ext.js"));
+  assert.ok(idx("src/content/typer/editor_bridge.js") < idx("src/content/auto_typer.js"));
+  assert.ok(idx("src/content/typer/draft_parser.js") < idx("src/content/auto_typer.js"));
+  assert.ok(idx("src/content/typer/keystroke_engine.js") < idx("src/content/auto_typer.js"));
+  assert.ok(idx("src/content/typer/toolbar_formatter.js") < idx("src/content/auto_typer.js"));
+  assert.ok(idx("src/content/typer/cursor_navigator.js") < idx("src/content/auto_typer.js"));
+  assert.ok(idx("src/content/learner/style_auditor.js") < idx("src/content/page_learner.js"));
+  assert.ok(idx("src/content/learner/outline_extractor.js") < idx("src/content/page_learner.js"));
+  assert.ok(idx("src/content/learner/typography_detector.js") < idx("src/content/page_learner.js"));
+  assert.ok(idx("src/shared/response_parser.js") < idx("src/content/in_page_agent.js"));
+
+  const sidepanelDir = path.dirname(path.join(ROOT, manifest.side_panel.default_path));
+  const sidepanelHtml = fs.readFileSync(path.join(ROOT, manifest.side_panel.default_path), "utf8");
+  const scriptMatches = [...sidepanelHtml.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(scriptMatches.length >= 5);
+  for (const src of scriptMatches) {
+    assert.ok(fs.existsSync(path.resolve(sidepanelDir, src)), `Missing sidepanel script: ${src}`);
+  }
+});
