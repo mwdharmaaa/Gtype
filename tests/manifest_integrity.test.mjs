@@ -45,3 +45,27 @@ test("manifest.json, sidepanel.html, and content_scripts maintain valid paths an
     assert.ok(fs.existsSync(path.resolve(sidepanelDir, src)), `Missing sidepanel script: ${src}`);
   }
 });
+
+test("Extension codebase contains zero emojis and zero em dashes", () => {
+  const walk = (dir) => {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full));
+      else if (/\.(js|mjs|css|html|json)$/.test(entry.name)) out.push(full);
+    }
+    return out;
+  };
+
+  const files = [
+    path.join(ROOT, "manifest.json"),
+    path.join(ROOT, "background.js"),
+    ...walk(path.join(ROOT, "src"))
+  ];
+  const EMOJI_RE = /\p{Extended_Pictographic}/u;
+  for (const f of files) {
+    const content = fs.readFileSync(f, "utf8");
+    assert.equal(EMOJI_RE.test(content), false, `Emoji found in ${path.relative(ROOT, f)}`);
+    assert.equal(content.includes("\u2014"), false, `Em dash found in ${path.relative(ROOT, f)}`);
+  }
+});
