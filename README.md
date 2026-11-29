@@ -20,33 +20,47 @@ docs-paper-copilot/
 ├── manifest.json              # Chrome Manifest V3 configuration
 ├── background.js              # Background service worker (ES module)
 ├── icons/                     # Extension icons (16px, 48px, 128px)
+├── docs/
+│   └── architecture.md        # System layers and content pipeline reference
 ├── src/
 │   ├── shared/
 │   │   ├── anti_slop_rules.js      # AI cliché audit, style fingerprinting, and opener filter
 │   │   ├── format_presets.js       # Academic presets, aliases, and margin parsers
 │   │   ├── format_protocol_ext.js  # Extended format action normalizers and labels
-│   │   └── format_protocol.js      # <<<FORMAT_AKSI>>> parser and action normalizer
+│   │   ├── format_protocol.js      # <<<FORMAT_AKSI>>> parser and action normalizer
+│   │   └── response_parser.js      # Shared draft/clarification/format response parser
 │   ├── content/
 │   │   ├── ui/
-│   │   │   ├── docs_ui_scanner.js         # Extester-style Google Docs UI control & menu scanner
-│   │   │   └── docs_ui_driver.js          # Humanlike click/hover/omnibox & autonomous UI loop
+│   │   │   ├── docs_ui_scanner.js         # Google Docs UI control and menu scanner
+│   │   │   └── docs_ui_driver.js          # Click/hover/omnibox and autonomous UI loop
+│   │   ├── typer/
+│   │   │   ├── editor_bridge.js           # Kix iframe/target locator and selection recovery
+│   │   │   ├── draft_parser.js            # Markdown cleaner, headings, TOC, and tables
+│   │   │   ├── keystroke_engine.js        # Keystroke descriptor map and input dispatch
+│   │   │   ├── toolbar_formatter.js       # Bold, font size, alignment, and page break UI
+│   │   │   └── cursor_navigator.js        # Header/footer safe exit and section navigation
 │   │   ├── format/
-│   │   │   ├── docs_dom_helpers.js         # Google Docs DOM/menu/shortcut helpers
+│   │   │   ├── docs_dom_helpers.js         # Google Docs DOM/menu/dialog helpers
 │   │   │   ├── page_setup_formatter.js     # Page Setup margins, paper size, orientation
 │   │   │   ├── typography_formatter.js     # Font family, size, spacing, align, styles
 │   │   │   ├── page_number_formatter.js    # Native page numbering and page/section breaks
 │   │   │   ├── find_replace_formatter.js   # Find & replace, PUEBI auto-fix, targeted format
 │   │   │   ├── advanced_layout_formatter.js# Indentation options, lists, spacing, colors
-│   │   │   └── structure_inserter.js       # Native tables, native TOC, header/footer text
-│   │   ├── docs_formatter.js       # Format action orchestrator (window.DocsFormatter)
-│   │   ├── auto_typer.js           # Instant draft injection and typography engine
-│   │   ├── docs_observer.js        # Document metadata & selection reader
-│   │   ├── docs_bridge.js          # Text/format action bridge and toast notifications
-│   │   ├── in_page_agent.js        # In-page Gemini overlay and format execution
-│   │   └── in_page_agent.css       # Google Workspace Material dark styling
+│   │   │   └── structure_inserter.js       # HTML/native tables, native TOC, header/footer text
+│   │   ├── learner/
+│   │   │   ├── style_auditor.js           # Typography, PUEBI, slop, and structure scorer
+│   │   │   ├── outline_extractor.js       # Outline builder and tone/genre classifier
+│   │   │   └── typography_detector.js     # Active font, size, margin, and spacing reader
+│   │   ├── docs_formatter.js # Format action orchestrator (window.DocsFormatter)
+│   │   ├── auto_typer.js     # Draft typing loop coordinator
+│   │   ├── page_learner.js   # Document profile and context coordinator
+│   │   ├── docs_observer.js  # Document metadata, selection reader, and spell suppressor
+│   │   ├── docs_bridge.js    # Text/format action bridge and toast notifications
+│   │   ├── in_page_agent.js  # In-page Gemini overlay and format execution
+│   │   └── in_page_agent.css # Google Workspace Material dark styling
 │   ├── core/
 │   │   ├── ai_client.js               # Google Gemini & OpenAI API integration
-│   │   ├── ui_agent_service.js        # MAIN-world scripting runner & autonomous UI step planner
+│   │   ├── ui_agent_service.js        # MAIN-world scripting runner and UI step planner
 │   │   ├── anti_slop_directives.js    # Anti-AI-slop rules and author style-mirroring
 │   │   ├── format_prompt_directives.js# AI directives for live format engineering
 │   │   ├── prompt_templates.js        # Gemini system directives and refine prompts
@@ -58,22 +72,22 @@ docs-paper-copilot/
 │       ├── gemini_card.js     # Response card component with action toolbar
 │       ├── action_handlers.js # Coordination between Docs, worker, and AI
 │       └── diff_viewer.js     # Text comparison visualizer
+├── tests/                     # Isolated Docker Node unit & integrity test suites
 ├── apps-script/
 │   ├── Code.js                # DocumentApp companion controller
 │   ├── Sidebar.html           # Native Docs Add-on sidebar UI
 │   └── appsscript.json        # Apps Script OAuth manifest
 ├── runapp.sh                  # Single-enter dev runner (bash)
 ├── runapp.ps1                 # Single-enter dev runner (PowerShell)
-├── test.sh                    # Automated integrity check (bash)
+├── test.sh                    # Automated Docker integrity & test runner (bash)
 └── test.ps1                   # Automated integrity check (PowerShell)
 ```
 
+For architecture internals and module dependency order, see [docs/architecture.md](docs/architecture.md).
+
 ## Quick Start (Chrome Extension)
 
-1. Navigate to the repository:
-   ```powershell
-   cd C:\Users\someo\space\project\tools\ext\docs-paper-copilot
-   ```
+1. Navigate to your local clone of `docs-paper-copilot`.
 2. Launch Chrome with the extension preloaded:
    - On Windows PowerShell:
      ```powershell
@@ -83,5 +97,8 @@ docs-paper-copilot/
      ```bash
      bash runapp.sh
      ```
-3. Open any Google Docs document.
-4. Open the side panel or press `Alt+G` in Google Docs, enter your Gemini API Key in **Pengaturan**, and start prompting.
+3. Run the verification test suite inside Docker:
+   ```bash
+   ./test.sh
+   ```
+4. Open any Google Docs document, open the side panel or press `Alt+G`, configure your Gemini API Key in Settings, and start prompting.
