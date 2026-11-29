@@ -17,6 +17,10 @@
  */
 
 (function initAutoTyper() {
+  const getEditorBridge = () =>
+    globalThis.GTyipeEditorBridge ||
+    (typeof require === "function" ? require("./typer/editor_bridge.js") : null);
+
   const AutoTyper = {
     isTyping: false,
     isPaused: false,
@@ -29,62 +33,15 @@
     currentAlign: null,
 
     getEditorIframe() {
-      return (
-        document.querySelector("iframe.docs-texteventtarget-iframe") ||
-        document.querySelector(".docs-texteventtarget-iframe") ||
-        document.querySelector("iframe[class*='texteventtarget']")
-      );
+      return getEditorBridge()?.getEditorIframe() || null;
     },
 
     getEditorTarget() {
-      const iframe = this.getEditorIframe();
-      if (iframe) {
-        try {
-          const doc = iframe.contentDocument || iframe.contentWindow?.document;
-          if (doc) {
-            const editable =
-              doc.querySelector("[contenteditable='true']") ||
-              doc.querySelector("[role='textbox']") ||
-              (doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null) ||
-              doc.body;
-            if (editable) return editable;
-          }
-        } catch (e) {
-          console.warn("[AutoTyper] Accessing iframe document restricted:", e);
-        }
-      }
-
-      return (
-        document.querySelector(".kix-appview-editor [contenteditable='true']") ||
-        document.querySelector(".kix-appview-editor [role='textbox']") ||
-        document.querySelector("[contenteditable='true']") ||
-        document.querySelector(".kix-appview-editor") ||
-        document.body
-      );
+      return getEditorBridge()?.getEditorTarget() || document.body;
     },
 
     focusEditor() {
-      try {
-        const iframe = this.getEditorIframe();
-        if (iframe && iframe.contentWindow && typeof iframe.contentWindow.focus === "function") {
-          iframe.contentWindow.focus();
-        }
-        const target = this.getEditorTarget();
-        if (target && typeof target.focus === "function") {
-          target.focus();
-        }
-        const ifrDoc = iframe?.contentDocument || iframe?.contentWindow?.document;
-        const sel = ifrDoc?.getSelection?.();
-        if (sel && sel.rangeCount === 0 && target && ifrDoc?.createRange) {
-          const range = ifrDoc.createRange();
-          range.selectNodeContents(target);
-          range.collapse(false);
-          sel.removeAllRanges();
-          sel.addRange(range);
-        }
-      } catch (err) {
-        console.warn("[AutoTyper] focusEditor fallback:", err);
-      }
+      return getEditorBridge()?.focusEditor();
     },
 
     cleanMarkdownForDocs(text) {
