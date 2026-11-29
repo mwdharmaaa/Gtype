@@ -34,4 +34,11 @@ test("DiffViewer tokenizes punctuation, computes additions/removals, and renders
   assert.equal(container.innerHTML, "");
   assert.ok(appended.some((s) => s.className === "diff-tag diff-added" && s.textContent === "tiga"));
   assert.ok(appended.some((s) => s.className === "diff-tag diff-removed" && s.textContent === "dua"));
+
+  const identical = DiffViewer.computeDiff("Bab 1 pendahuluan", "Bab 1 pendahuluan");
+  assert.equal(identical.every((d) => d.type === "same"), true);
+
+  const disjoint = DiffViewer.computeDiff("Alpha", "Omega");
+  assert.ok(disjoint.some((d) => d.type === "removed" && d.value === "Alpha"));
+  assert.ok(disjoint.some((d) => d.type === "added" && d.value === "Omega"));
 });

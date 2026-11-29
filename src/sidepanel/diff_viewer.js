@@ -4,11 +4,13 @@
  */
 
 export const DiffViewer = {
+  /** Split text into comparable words, spaces, and punctuation tokens. */
   tokenize(text) {
     if (!text) return [];
     return text.split(/(\s+|[.,!?;:()"])/).filter(Boolean);
   },
 
+  /** Produce an ordered list of same, added, and removed token operations. */
   computeDiff(original, revised) {
     const origTokens = this.tokenize(original);
     const revTokens = this.tokenize(revised);
