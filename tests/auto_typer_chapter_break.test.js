@@ -480,3 +480,69 @@ test("AutoTyper clicks child leaf 'Batas halaman' (not parent submenu) and never
   assert.equal(parentClickCount, 0, "Must NOT click parent 'Batas halaman' as if it were the leaf action");
   assert.equal(menuOpen, false, "Sisipkan menu must be closed after Page Break");
 });
+
+test("AutoTyper pause/resume/togglePauseResume/stop preserve state transitions cleanly", async () => {
+  const inserted = [];
+  let pausedAt = null;
+  let resumedAt = null;
+  let completed = false;
+  let cancelled = false;
+
+  const target = { isConnected: true, focus() {}, blur() {}, dispatchEvent() { return true; } };
+  const ifrDoc = {
+    body: target,
+    execCommand(cmd, _ui, val) { if (cmd === "insertText" && val) inserted.push(val); return true; },
+    getSelection: () => ({ rangeCount: 1 }),
+    querySelector: () => target
+  };
+  const iframe = { contentDocument: ifrDoc, contentWindow: { focus() {} } };
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.InputEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.PageLearner = { getProfile: () => ({ fullText: "" }) };
+  globalThis.document = {
+    activeElement: target,
+    body: target,
+    execCommand: () => true,
+    getElementById: () => null,
+    querySelector: (sel) => (sel.includes("texteventtarget") ? iframe : null),
+    querySelectorAll: () => []
+  };
+
+  delete globalThis.AutoTyper;
+  delete require.cache[require.resolve("../src/content/auto_typer.js")];
+  require("../src/content/auto_typer.js");
+
+  const draft = "Paragraf pertama isi.\n\nParagraf kedua isi.\n\nParagraf ketiga isi.";
+  const typingPromise = globalThis.AutoTyper.typeDraft(draft, {
+    onProgress: (p) => {
+      if (p.current === 1 && !globalThis.AutoTyper.isPaused && pausedAt === null) {
+        globalThis.AutoTyper.pause();
+      }
+    },
+    onPause: (p) => { pausedAt = p.current; },
+    onResume: (p) => { resumedAt = p.percent; },
+    onComplete: () => { completed = true; }
+  });
+
+  const firstRunDone = await typingPromise;
+  assert.equal(firstRunDone, false, "Paused draft must resolve false until resumed");
+  assert.equal(pausedAt, 1);
+  assert.equal(globalThis.AutoTyper.isPaused, true);
+
+  const resumedDone = await globalThis.AutoTyper.togglePauseResume();
+  assert.equal(resumedDone, true);
+  assert.equal(completed, true);
+  assert.ok(resumedAt > 0);
+  assert.ok(inserted.join("").includes("Paragraf ketiga isi."));
+
+  globalThis.AutoTyper.isTyping = true;
+  globalThis.AutoTyper.currentDraftContext = { options: { onCancel: () => { cancelled = true; } } };
+  globalThis.AutoTyper.stop();
+  assert.equal(cancelled, true);
+  assert.equal(globalThis.AutoTyper.isTyping, false);
+});
