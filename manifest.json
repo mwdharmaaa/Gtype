@@ -55,6 +55,7 @@
         "src/shared/format_protocol_ext.js",
         "src/shared/format_protocol.js",
         "src/shared/anti_slop_rules.js",
+        "src/shared/response_parser.js",
         "src/content/ui/docs_ui_scanner.js",
         "src/content/ui/docs_ui_driver.js",
         "src/content/typer/editor_bridge.js",
