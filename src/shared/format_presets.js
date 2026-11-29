@@ -92,12 +92,12 @@
 
   function parseMarginShorthand(raw) {
     if (!raw || typeof raw !== "string") return null;
-    const parts = raw.split(/[-,\s/]+/).map((p) => parseFloat(p.replace(",", "."))).filter(Number.isFinite);
+    const normalized = raw.replace(/(\d),(\d)/g, "$1.$2");
+    const parts = normalized.split(/[-,\s/]+/).map((p) => parseFloat(p)).filter(Number.isFinite);
     if (parts.length === 1) {
       return { topCm: parts[0], leftCm: parts[0], bottomCm: parts[0], rightCm: parts[0] };
     }
     if (parts.length === 4) {
-      // Standard Indonesian academic shorthand: 4-4-3-3 (top-left-bottom-right or left-top-right-bottom, both 4/4/3/3)
       return { topCm: parts[0], leftCm: parts[1], bottomCm: parts[2], rightCm: parts[3] };
     }
     return null;

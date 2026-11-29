@@ -20,6 +20,8 @@ test("format_presets resolves font/align aliases, clamps numeric strings, and pa
 
   assert.deepEqual(presets.parseMarginShorthand("4-4-3-3"), { topCm: 4, leftCm: 4, bottomCm: 3, rightCm: 3 });
   assert.deepEqual(presets.parseMarginShorthand("2.54"), { topCm: 2.54, leftCm: 2.54, bottomCm: 2.54, rightCm: 2.54 });
+  assert.deepEqual(presets.parseMarginShorthand("2,54"), { topCm: 2.54, leftCm: 2.54, bottomCm: 2.54, rightCm: 2.54 });
+  assert.deepEqual(presets.parseMarginShorthand("4, 4, 3, 3"), { topCm: 4, leftCm: 4, bottomCm: 3, rightCm: 3 });
   assert.equal(presets.parseMarginShorthand("bad"), null);
 
   assert.ok(Array.isArray(presets.FORMAT_PRESETS.skripsi));
