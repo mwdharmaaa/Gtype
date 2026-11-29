@@ -74,6 +74,7 @@
         "src/content/docs_formatter.js",
         "src/content/learner/style_auditor.js",
         "src/content/learner/outline_extractor.js",
+        "src/content/learner/typography_detector.js",
         "src/content/page_learner.js",
         "src/content/docs_observer.js",
         "src/content/docs_bridge.js",
