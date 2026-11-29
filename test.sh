@@ -53,12 +53,14 @@ test -f src/sidepanel/gemini_card.js || { echo "[x] Missing gemini_card.js"; exi
 test -f src/sidepanel/diff_viewer.js || { echo "[x] Missing diff_viewer.js"; exit 1; }
 test -f src/sidepanel/action_handlers.js || { echo "[x] Missing action_handlers.js"; exit 1; }
 
+TEST_FILES=(tests/*.test.js tests/*.test.mjs)
+
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --cpus="1.0" --memory="512m" \
     -v "$(pwd):/workspace:ro" -w /workspace node:22-bookworm \
-    node --test tests/editor_bridge.test.js tests/draft_parser.test.js tests/keystroke_engine.test.js tests/toolbar_formatter.test.js tests/cursor_navigator.test.js tests/docs_observer.test.js tests/docs_bridge.test.js tests/response_parser.test.js tests/format_presets.test.js tests/format_protocol_ext.test.js tests/format_protocol.test.js tests/docs_formatter.test.js tests/typography_formatter.test.js tests/page_setup_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/docs_ui_driver.test.js tests/docs_ui_scanner.test.js tests/auto_typer_chapter_break.test.js tests/auto_typer_table.test.js tests/auto_typer_speed.test.js tests/perf_kix_safety.test.js tests/kix_root_causes.test.js tests/anti_slop_rules.test.js tests/page_learner_antislop.test.js tests/style_auditor.test.js tests/outline_extractor.test.js tests/prompt_templates.test.mjs tests/prompt_directives.test.mjs tests/manifest_integrity.test.mjs tests/apps_script_contract.test.mjs tests/ui_format_integration.test.mjs tests/storage_service.test.mjs tests/diff_viewer.test.mjs tests/ai_client.test.mjs tests/ui_agent_service.test.mjs tests/background_router.test.mjs tests/action_handlers.test.mjs
+    node --test "${TEST_FILES[@]}"
 elif command -v node >/dev/null 2>&1; then
-  node --test tests/editor_bridge.test.js tests/draft_parser.test.js tests/keystroke_engine.test.js tests/toolbar_formatter.test.js tests/cursor_navigator.test.js tests/docs_observer.test.js tests/docs_bridge.test.js tests/response_parser.test.js tests/format_presets.test.js tests/format_protocol_ext.test.js tests/format_protocol.test.js tests/docs_formatter.test.js tests/typography_formatter.test.js tests/page_setup_formatter.test.js tests/page_number_formatter.test.js tests/find_replace_formatter.test.js tests/advanced_layout_formatter.test.js tests/structure_inserter.test.js tests/docs_ui_driver.test.js tests/docs_ui_scanner.test.js tests/auto_typer_chapter_break.test.js tests/auto_typer_table.test.js tests/auto_typer_speed.test.js tests/perf_kix_safety.test.js tests/kix_root_causes.test.js tests/anti_slop_rules.test.js tests/page_learner_antislop.test.js tests/style_auditor.test.js tests/outline_extractor.test.js tests/prompt_templates.test.mjs tests/prompt_directives.test.mjs tests/manifest_integrity.test.mjs tests/apps_script_contract.test.mjs tests/ui_format_integration.test.mjs tests/storage_service.test.mjs tests/diff_viewer.test.mjs tests/ai_client.test.mjs tests/ui_agent_service.test.mjs tests/background_router.test.mjs tests/action_handlers.test.mjs
+  node --test "${TEST_FILES[@]}"
 fi
 
 echo "=========================================================="
