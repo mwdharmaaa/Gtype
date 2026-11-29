@@ -125,7 +125,7 @@
       <span class="gemini-dock-title">Gemini</span>
       <span id="gemini-dock-status" class="gemini-dock-status-text"></span>
       <button type="button" id="gemini-dock-control-btn" class="gemini-dock-action-btn" style="display: none;" title="Hentikan / Lanjutkan Pengetikan">
-        <span id="gemini-dock-control-icon">⏸</span>
+        <span id="gemini-dock-control-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></span>
         <span id="gemini-dock-control-label">Hentikan</span>
       </button>
       <span class="gemini-dock-shortcut">Alt+G</span>
@@ -163,7 +163,7 @@
               <span id="gemini-health-badge-label">Dokter: 100%</span>
             </button>
             <button type="button" id="gemini-window-control-btn" class="gemini-window-control-btn" style="display: none;" title="Hentikan / Lanjutkan Pengetikan">
-              <span id="gemini-window-control-icon">⏸</span>
+              <span id="gemini-window-control-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></span>
               <span id="gemini-window-control-label">Hentikan</span>
             </button>
           </div>
@@ -236,7 +236,7 @@
               </div>
               <div id="gemini-sidebar-health-desc" class="gemini-health-mini-desc">Tipografi & PUEBI siap diaudit</div>
               <button type="button" id="gemini-health-run-audit" class="gemini-relearn-btn" title="Jalankan audit naskah komprehensif">
-                🩺 Audit Dokter Dokumen
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="vertical-align: middle; margin-right: 4px;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>Audit Dokter Dokumen
               </button>
             </div>
 
@@ -440,33 +440,20 @@
   // ==========================================================================
   // Unified Navigation: Pause / Resume Typing Controller
   // ==========================================================================
+  const PAUSE_ICON_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
+  const PLAY_ICON_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><polygon points="6,4 20,12 6,20"/></svg>';
+
+  function syncControlButton(btn, iconEl, labelEl, isPaused) {
+    if (!btn) return;
+    btn.classList.toggle("paused", Boolean(isPaused));
+    if (iconEl) iconEl.innerHTML = isPaused ? PLAY_ICON_SVG : PAUSE_ICON_SVG;
+    if (labelEl) labelEl.textContent = isPaused ? "Lanjutkan" : "Hentikan";
+    btn.title = isPaused ? "Lanjutkan pengetikan draf ke Google Docs" : "Hentikan sementara pengetikan draf";
+  }
+
   function updatePauseResumeUI(isPaused) {
-    if (dockControlBtn) {
-      if (isPaused) {
-        dockControlBtn.classList.add("paused");
-        if (dockControlIcon) dockControlIcon.textContent = "▶";
-        if (dockControlLabel) dockControlLabel.textContent = "Lanjutkan";
-        dockControlBtn.title = "Lanjutkan pengetikan draf ke Google Docs";
-      } else {
-        dockControlBtn.classList.remove("paused");
-        if (dockControlIcon) dockControlIcon.textContent = "⏸";
-        if (dockControlLabel) dockControlLabel.textContent = "Hentikan";
-        dockControlBtn.title = "Hentikan sementara pengetikan draf";
-      }
-    }
-    if (windowControlBtn) {
-      if (isPaused) {
-        windowControlBtn.classList.add("paused");
-        if (windowControlIcon) windowControlIcon.textContent = "▶";
-        if (windowControlLabel) windowControlLabel.textContent = "Lanjutkan";
-        windowControlBtn.title = "Lanjutkan pengetikan draf ke Google Docs";
-      } else {
-        windowControlBtn.classList.remove("paused");
-        if (windowControlIcon) windowControlIcon.textContent = "⏸";
-        if (windowControlLabel) windowControlLabel.textContent = "Hentikan";
-        windowControlBtn.title = "Hentikan sementara pengetikan draf";
-      }
-    }
+    syncControlButton(dockControlBtn, dockControlIcon, dockControlLabel, isPaused);
+    syncControlButton(windowControlBtn, windowControlIcon, windowControlLabel, isPaused);
   }
 
   function handleTogglePauseResume(e) {
