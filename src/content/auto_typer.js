@@ -267,9 +267,10 @@
           document.activeElement.blur();
         }
 
+        const nav = getCursorNavigator();
         this.focusEditor();
-        if (CursorNavigator && typeof CursorNavigator.exitHeaderFooterIfActive === "function") {
-          await CursorNavigator.exitHeaderFooterIfActive();
+        if (nav && typeof nav.exitHeaderFooterIfActive === "function") {
+          await nav.exitHeaderFooterIfActive();
         }
 
         let target = this.getEditorTarget();
@@ -294,11 +295,11 @@
         const cursorOnEmptyTrailingPage = this.isCursorOnEmptyTrailingPage();
 
         // SMART POSITIONING PROTOCOL:
-        if (options.targetSection && CursorNavigator) {
-          await CursorNavigator.moveToSection(options.targetSection);
+        if (options.targetSection && nav) {
+          await nav.moveToSection(options.targetSection);
         } else if (options.targetPosition === "end" || options.isContinuation || options.targetPosition !== "cursor") {
-          if (CursorNavigator) {
-            await CursorNavigator.ensureContinuationPosition();
+          if (nav) {
+            await nav.ensureContinuationPosition();
           }
         }
 
