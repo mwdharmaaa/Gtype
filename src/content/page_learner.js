@@ -124,52 +124,12 @@
       const totalWords = fullText.trim() ? fullText.trim().split(/\s+/).length : 0;
       const totalChars = fullText.length;
 
-      // Ekstrak struktur bab / outline dokumen
-      const outline = [];
-      const outlineItems = document.querySelectorAll(
-        ".navigation-item, .docs-navigation-tab-button, .docs-navigation-item, [role='treeitem']"
-      );
-      if (outlineItems && outlineItems.length > 0) {
-        for (const item of outlineItems) {
-          const t = item.textContent?.trim();
-          if (t && t.length > 2 && !outline.includes(t)) {
-            outline.push(t);
-          }
-        }
-      }
-
-      // Deteksi heading dari baris paragraf
-      for (const p of cleanParagraphs) {
-        if (/^BAB\s+(?:[IVXLCDM]+|\d+)/i.test(p) || /^\d+\.\d+(\.\d+)?\s+[A-Z]/i.test(p) || /^(?:DAFTAR\s+ISI|DAFTAR\s+PUSTAKA|ABSTRAK|KATA\s+PENGANTAR)$/i.test(p)) {
-          if (!outline.includes(p)) {
-            outline.push(p);
-          }
-        }
-      }
-
-      // Identifikasi bagian akhir / titik henti pengetikan dokumen
-      const lastParagraphs = cleanParagraphs.slice(-3);
-      const lastParagraphText = cleanParagraphs.length > 0 ? cleanParagraphs[cleanParagraphs.length - 1] : "";
-
-      let lastHeading = "";
-      for (let i = cleanParagraphs.length - 1; i >= 0; i--) {
-        const p = cleanParagraphs[i];
-        if (/^BAB\s+(?:[IVXLCDM]+|\d+)/i.test(p) || /^\d+\.\d+(\.\d+)?\s+[A-Z]/i.test(p) || /^(?:DAFTAR\s+ISI|DAFTAR\s+PUSTAKA|ABSTRAK|KATA\s+PENGANTAR)$/i.test(p)) {
-          lastHeading = p;
-          break;
-        }
-      }
-      if (!lastHeading && outline.length > 0) {
-        lastHeading = outline[outline.length - 1];
-      }
-
-      let continuationHint = "";
-      if (lastHeading) {
-        continuationHint = `Naskah terakhir berada pada '${lastHeading}'.`;
-      }
-      if (lastParagraphText) {
-        continuationHint += ` Alinea terakhir: "${lastParagraphText.slice(0, 160)}${lastParagraphText.length > 160 ? '...' : ''}". Pengetikan kelanjutan siap disambung di akhir dokumen.`;
-      }
+      const outlineExtractor = window.GTyipeOutlineExtractor ||
+        (typeof require === "function" ? require("./learner/outline_extractor.js") : null);
+      const { outline, lastHeading, lastParagraphs, lastParagraphText, continuationHint } =
+        outlineExtractor ? outlineExtractor.extractOutlineAndHints(cleanParagraphs) : {
+          outline: [], lastHeading: "", lastParagraphs: [], lastParagraphText: "", continuationHint: ""
+        };
 
       return {
         docTitle,
@@ -519,77 +479,14 @@
      * Analyze document content to determine writing register, tone, and heading conventions.
      */
     detectToneAndStructure(sampleText) {
-      const text = sampleText || "";
-
-      // Indonesian academic keywords
-      const academicKeywords = [
-        "bab", "latar belakang", "rumusan masalah", "tujuan penelitian",
-        "kajian pustaka", "landasan teori", "tinjauan pustaka", "metode penelitian",
-        "metodologi", "hasil dan pembahasan", "kesimpulan", "saran", "penelitian",
-        "berdasarkan", "signifikan", "variabel", "analisis", "efektivitas", "hipotesis"
-      ];
-
-      // Corporate/business report keywords
-      const businessKeywords = [
-        "executive summary", "ringkasan eksekutif", "laporan kinerja", "target",
-        "anggaran", "strategi", "rekomendasi", "proyek", "karyawan", "perusahaan", "kuartal"
-      ];
-
-      // English academic keywords
-      const englishAcademic = [
-        "abstract", "introduction", "methodology", "literature review",
-        "results", "discussion", "conclusion", "framework", "hypothesis"
-      ];
-
-      const lower = text.toLowerCase();
-
-      let academicHits = 0;
-      for (const kw of academicKeywords) {
-        if (lower.includes(kw)) academicHits++;
+      const outlineExtractor = window.GTyipeOutlineExtractor ||
+        (typeof require === "function" ? require("./learner/outline_extractor.js") : null);
+      if (outlineExtractor?.detectToneAndStructure) {
+        return outlineExtractor.detectToneAndStructure(sampleText);
       }
-
-      let businessHits = 0;
-      for (const kw of businessKeywords) {
-        if (lower.includes(kw)) businessHits++;
-      }
-
-      let englishHits = 0;
-      for (const kw of englishAcademic) {
-        if (lower.includes(kw)) englishHits++;
-      }
-
-      const hasRomanBab = /\bBAB\s+([IVXLCDM]+|[0-9]+)\b/i.test(text);
-      const hasDecimalHeading = /^[0-9]+\.[0-9]+/m.test(text);
-
-      if (englishHits >= 3) {
-        return {
-          writingStyle: "Academic Research Paper (Formal Academic English)",
-          headingPattern: "Numbered Sections (1.0 Introduction, 2.0 Methodology)",
-          genreTag: "Academic Paper"
-        };
-      }
-
-      if (academicHits >= 2 || hasRomanBab) {
-        return {
-          writingStyle: "Karya Ilmiah / Skripsi Formal (PUEBI Baku, Bahasa Pasif Objektif)",
-          headingPattern: hasRomanBab
-            ? "Format BAB Romawi (BAB I) & Subbab Desimal (1.1, 1.2)"
-            : "Format Subbab Desimal (1.1, 1.2, 1.3)",
-          genreTag: "Skripsi Formal"
-        };
-      }
-
-      if (businessHits >= 2) {
-        return {
-          writingStyle: "Laporan Bisnis / Korporat (Profesional, Ringkas, Solutif)",
-          headingPattern: "Poin-poin Utama & Subjudul Terarah",
-          genreTag: "Laporan Bisnis"
-        };
-      }
-
       return {
         writingStyle: "Dokumen Formal Standar (Bahasa Indonesia Baku & PUEBI)",
-        headingPattern: hasDecimalHeading ? "Subbab Desimal (1.1, 1.2)" : "Judul dan Subjudul Berjenjang",
+        headingPattern: "Judul dan Subjudul Berjenjang",
         genreTag: "Dokumen Formal"
       };
     },
