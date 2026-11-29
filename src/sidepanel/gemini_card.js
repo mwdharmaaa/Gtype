@@ -5,132 +5,25 @@
  */
 
 import { ActionHandlers } from "./action_handlers.js";
+import "../shared/response_parser.js";
 
 function escapeHtml(str) {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 export function parseResponseDraft(rawText) {
-  if (!rawText || typeof rawText !== "string") {
-    return { discussionText: "", draftText: "", clarification: null, formatPlan: null, hasDraft: false, hasClarification: false, hasFormatActions: false };
+  const parser = globalThis.GTyipeResponseParser;
+  if (parser && typeof parser.parseResponseDraft === "function") {
+    return parser.parseResponseDraft(rawText);
   }
-
-  const protocol = globalThis.GTyipeFormatProtocol;
-  const formatParsed = protocol ? protocol.parseFormatActionsBlock(rawText) : { hasFormatActions: false, summary: "", actions: [], cleanText: rawText };
-  const formatPlan = formatParsed.hasFormatActions ? { summary: formatParsed.summary, actions: formatParsed.actions } : null;
-  const hasFormatActions = formatParsed.hasFormatActions;
-
-  let textToProcess = formatParsed.cleanText;
-  let clarification = null;
-  let hasClarification = false;
-
-  // Ekstraksi blok klarifikasi proaktif
-  const clarMatch = textToProcess.match(/<{2,4}\s*KLARIFIKASI\s*>{2,4}([\s\S]*?)<{2,4}\s*AKHIR[_\s]*KLARIFIKASI\s*>{2,4}/i);
-  if (clarMatch) {
-    hasClarification = true;
-    const clarBody = clarMatch[1].trim();
-    const lines = clarBody.split("\n").map(l => l.trim()).filter(Boolean);
-    let question = "";
-    const options = [];
-    for (const l of lines) {
-      if (/^Pertanyaan:/i.test(l)) {
-        question = l.replace(/^Pertanyaan:\s*/i, "");
-      } else if (/^[-*•]?\s*Opsi\s+([A-Z0-9]+)[:.-]\s*(.*)/i.test(l)) {
-        const m = l.match(/^[-*•]?\s*Opsi\s+([A-Z0-9]+)[:.-]\s*(.*)/i);
-        options.push({ label: `Opsi ${m[1]}`, text: m[2] });
-      } else if (/^[-*•]\s*(.*)/.test(l)) {
-        options.push({ label: `Pilihan ${options.length + 1}`, text: l.replace(/^[-*•]\s*/, "") });
-      } else if (!question) {
-        question = l;
-      }
-    }
-    clarification = { question: question || "Mau difokuskan ke arah mana?", options };
-    textToProcess = textToProcess.replace(/<{2,4}\s*KLARIFIKASI\s*>{2,4}[\s\S]*?<{2,4}\s*AKHIR[_\s]*KLARIFIKASI\s*>{2,4}/i, "").trim();
-  }
-
-  // 1. Pencocokan tag draf lengkap (fleksibel kurung sudut dan spasi)
-  const fullMatch = textToProcess.match(/<{2,4}\s*DRAF[_\s]*DOKUMEN\s*>{2,4}([\s\S]*?)<{2,4}\s*AKHIR[_\s]*DRAF[_\s]*DOKUMEN\s*>{2,4}/i);
-  if (fullMatch) {
-    const draftText = fullMatch[1].trim();
-    const discussionText = textToProcess.replace(/<{2,4}\s*DRAF[_\s]*DOKUMEN\s*>{2,4}[\s\S]*?<{2,4}\s*AKHIR[_\s]*DRAF[_\s]*DOKUMEN\s*>{2,4}/i, "").trim();
-    return {
-      discussionText,
-      draftText,
-      clarification,
-      formatPlan,
-      hasDraft: true,
-      hasClarification,
-      hasFormatActions
-    };
-  }
-
-  // 2. Jika hanya tag penutup yang muncul
-  const closeMatch = textToProcess.match(/<{2,4}\s*AKHIR[_\s]*DRAF[_\s]*DOKUMEN\s*>{2,4}/i);
-  if (closeMatch) {
-    const before = textToProcess.substring(0, closeMatch.index).trim();
-    const after = textToProcess.substring(closeMatch.index + closeMatch[0].length).trim();
-    // Cari titik awal naskah akademik (BAB, Judul Utama kapital, Subbab desimal, atau Daftar Isi)
-    const headingMatch = before.match(/(?:^|\n\n)(BAB\s+(?:[IVXLCDM]+|\d+)|DAFTAR\s+ISI|[A-Z0-9\s,:()\-]{15,}\n|\d+\.\d+\s+[A-Z])/i);
-    if (headingMatch && headingMatch.index !== undefined) {
-      const splitIdx = headingMatch.index === 0 ? 0 : headingMatch.index + 2;
-      const discHead = before.substring(0, splitIdx).trim();
-      const draft = before.substring(splitIdx).trim();
-      const discussionText = (discHead ? discHead + "\n\n" : "") + after;
-      return {
-        discussionText: discussionText.trim(),
-        draftText: draft,
-        clarification,
-        formatPlan,
-        hasDraft: true,
-        hasClarification,
-        hasFormatActions
-      };
-    }
-    return {
-      discussionText: after,
-      draftText: before,
-      clarification,
-      formatPlan,
-      hasDraft: true,
-      hasClarification,
-      hasFormatActions
-    };
-  }
-
-  // 3. Fallback tanpa tag: Pisahkan sapaan obrolan di awal jika naskah berisi judul akademik
-  const headingMatch = textToProcess.match(/(?:^|\n\n)(BAB\s+(?:[IVXLCDM]+|\d+)|DAFTAR\s+ISI|[A-Z0-9\s,:()\-]{15,}\n|\d+\.\d+\s+[A-Z])/i);
-  if (headingMatch && headingMatch.index !== undefined && headingMatch.index > 0) {
-    const splitIdx = headingMatch.index + 2;
-    const discHead = textToProcess.substring(0, splitIdx).trim();
-    let draft = textToProcess.substring(splitIdx).trim();
-
-    // Buang pertanyaan penutup obrolan dari naskah
-    const trailMatch = draft.match(/\n+(?:Bagaimana menurut Anda|Apakah Anda|Silakan beritahu|Jika Anda ingin).*$/is);
-    let discTail = "";
-    if (trailMatch && trailMatch.index !== undefined) {
-      discTail = draft.substring(trailMatch.index).trim();
-      draft = draft.substring(0, trailMatch.index).trim();
-    }
-    const discussionText = (discHead ? discHead + "\n\n" : "") + discTail;
-    return {
-      discussionText: discussionText.trim(),
-      draftText: draft,
-      clarification,
-      formatPlan,
-      hasDraft: true,
-      hasClarification,
-      hasFormatActions
-    };
-  }
-
   return {
-    discussionText: textToProcess.trim(),
-    draftText: textToProcess.trim(),
-    clarification,
-    formatPlan,
+    discussionText: typeof rawText === "string" ? rawText : "",
+    draftText: typeof rawText === "string" ? rawText : "",
+    clarification: null,
+    formatPlan: null,
     hasDraft: false,
-    hasClarification,
-    hasFormatActions
+    hasClarification: false,
+    hasFormatActions: false
   };
 }
 
