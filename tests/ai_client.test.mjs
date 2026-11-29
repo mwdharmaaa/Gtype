@@ -56,6 +56,21 @@ test("AIClient validates missing keys, strips unsupported systemInstruction on r
     const lastCall = calls[calls.length - 1];
     assert.equal(lastCall.body.model, "gpt-4o");
     assert.ok(lastCall.body.messages.some((m) => m.role === "user" && m.content.includes("Kalimat sumber")));
+
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 401,
+      statusText: "Unauthorized",
+      json: async () => ({ error: { message: "Invalid OpenAI key" } })
+    });
+    await assert.rejects(() => AIClient.executeOpenAI({ apiKey: "bad", prompt: "hi" }), /OpenAI API Error: Invalid OpenAI key/);
+
+    globalThis.fetch = async () => {
+      const err = new Error("aborted");
+      err.name = "AbortError";
+      throw err;
+    };
+    await assert.rejects(() => AIClient.executeOpenAI({ apiKey: "k", prompt: "hi" }), /Permintaan timeout/);
   } finally {
     globalThis.fetch = origFetch;
   }

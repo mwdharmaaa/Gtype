@@ -8,19 +8,24 @@ import { PromptTemplates } from "./prompt_templates.js";
 
 const DEFAULT_TIMEOUT_MS = 75000; // 75 seconds for long-form academic chapters and discussions
 
+function normalizeGeminiModel(model) {
+  const defaultModel = "gemini-3.5-flash";
+  if (!model || typeof model !== "string") return defaultModel;
+  if (model.includes("gemini-2.5") || model.includes("gemini-2.0") || model.includes("gemini-1.5")) {
+    return model.includes("pro") ? "gemini-3.8-pro" : defaultModel;
+  }
+  return model;
+}
+
 export const AIClient = {
+  normalizeGeminiModel,
+
   async executeGemini({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45 }) {
     if (!apiKey) {
       throw new Error("API Key belum diisi. Masukkan Gemini API Key di tab Pengaturan.");
     }
 
-    const defaultModel = "gemini-3.5-flash";
-    let chosenModel = model || defaultModel;
-
-    // Normalize deprecated models to modern supported versions
-    if (chosenModel.includes("gemini-2.5") || chosenModel.includes("gemini-2.0") || chosenModel.includes("gemini-1.5")) {
-      chosenModel = chosenModel.includes("pro") ? "gemini-3.8-pro" : defaultModel;
-    }
+    const chosenModel = normalizeGeminiModel(model);
 
     // High availability fallback pool (tested & verified active endpoints)
     const fallbackPool = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"];
@@ -209,9 +214,7 @@ export const AIClient = {
     let { provider = "gemini", apiKey, model = "gemini-3.5-flash", temperature } = settings;
 
     if (provider === "gemini") {
-      if (!model || model.includes("gemini-2.5") || model.includes("gemini-2.0") || model.includes("gemini-1.5")) {
-        model = model && model.includes("pro") ? "gemini-3.8-pro" : "gemini-3.5-flash";
-      }
+      model = normalizeGeminiModel(model);
       return this.executeGemini({ apiKey, model, prompt, temperature });
     }
 
@@ -236,9 +239,7 @@ export const AIClient = {
     const currentPromptText = `${contextPrefix}${prompt.trim()}`;
 
     if (provider === "gemini") {
-      if (!model || model.includes("gemini-2.5") || model.includes("gemini-2.0") || model.includes("gemini-1.5")) {
-        model = model && model.includes("pro") ? "gemini-3.8-pro" : "gemini-3.5-flash";
-      }
+      model = normalizeGeminiModel(model);
 
       // Build Gemini contents array from history + current message
       const contents = [];
