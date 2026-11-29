@@ -72,6 +72,7 @@
         "src/content/format/advanced_layout_formatter.js",
         "src/content/format/structure_inserter.js",
         "src/content/docs_formatter.js",
+        "src/content/learner/style_auditor.js",
         "src/content/page_learner.js",
         "src/content/docs_observer.js",
         "src/content/docs_bridge.js",
