@@ -5,6 +5,7 @@
  */
 
 import { PromptTemplates } from "./prompt_templates.js";
+import "../shared/attachment_utils.js";
 
 const DEFAULT_TIMEOUT_MS = 75000; // 75 seconds for long-form academic chapters and discussions
 
@@ -152,7 +153,7 @@ export const AIClient = {
       for (const m of messages) {
         formattedMessages.push({
           role: (m.role === "assistant" || m.role === "model") ? "assistant" : "user",
-          content: m.text || m.content || ""
+          content: m.content !== undefined ? m.content : (m.text || "")
         });
       }
     } else if (prompt) {
@@ -221,10 +222,11 @@ export const AIClient = {
     return this.executeOpenAI({ apiKey, model, prompt, temperature });
   },
 
-  async generateChat(settings, { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null }) {
+  async generateChat(settings, { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] }) {
     let { provider = "gemini", apiKey, model = "gemini-3.5-flash", temperature } = settings;
 
     const systemDirective = PromptTemplates.getSystemDirective(mode, pageProfile);
+    const attUtils = globalThis.GTyipeAttachments;
 
     // Current turn text combining prompt and selection context or active document header
     let contextPrefix = "";
@@ -235,6 +237,10 @@ export const AIClient = {
       if (pageProfile.lastHeading) {
         contextPrefix += `[Titik Henti Terakhir Naskah: ${pageProfile.lastHeading}]\n\n`;
       }
+    }
+    if (Array.isArray(attachments) && attachments.length > 0) {
+      const names = attachments.map((a) => `${a.name} (${a.mimeType})`).join(", ");
+      contextPrefix += `[Lampiran Pengguna: ${attachments.length} file - ${names}. Baca dan analisis isi gambar/dokumen lampiran secara akurat; dilarang mengarang angka atau kutipan yang tidak ada di lampiran maupun dokumen.]\n\n`;
     }
     const currentPromptText = `${contextPrefix}${prompt.trim()}`;
 
@@ -247,18 +253,22 @@ export const AIClient = {
         for (const item of history) {
           const role = (item.role === "model" || item.role === "assistant") ? "model" : "user";
           const text = item.text || item.content || "";
-          if (text) {
-            contents.push({
-              role,
-              parts: [{ text }]
-            });
+          const itemAtts = Array.isArray(item.attachments) ? item.attachments : [];
+          if (text || itemAtts.length > 0) {
+            const parts = (role === "user" && itemAtts.length > 0 && attUtils?.buildGeminiParts)
+              ? attUtils.buildGeminiParts(text, itemAtts)
+              : [{ text }];
+            contents.push({ role, parts });
           }
         }
       }
 
+      const currentParts = (Array.isArray(attachments) && attachments.length > 0 && attUtils?.buildGeminiParts)
+        ? attUtils.buildGeminiParts(currentPromptText, attachments)
+        : [{ text: currentPromptText }];
       contents.push({
         role: "user",
-        parts: [{ text: currentPromptText }]
+        parts: currentParts
       });
 
       const tempToUse = temperature !== undefined ? temperature : (mode === "discuss" ? 0.55 : 0.45);
@@ -276,13 +286,19 @@ export const AIClient = {
     const messages = [];
     if (Array.isArray(history)) {
       for (const item of history) {
-        messages.push({
-          role: (item.role === "assistant" || item.role === "model") ? "assistant" : "user",
-          content: item.text || item.content || ""
-        });
+        const role = (item.role === "assistant" || item.role === "model") ? "assistant" : "user";
+        const rawText = item.text || item.content || "";
+        const itemAtts = Array.isArray(item.attachments) ? item.attachments : [];
+        const content = (role === "user" && itemAtts.length > 0 && attUtils?.buildOpenAIContent)
+          ? attUtils.buildOpenAIContent(rawText, itemAtts)
+          : rawText;
+        messages.push({ role, content });
       }
     }
-    messages.push({ role: "user", content: currentPromptText });
+    const currentContent = (Array.isArray(attachments) && attachments.length > 0 && attUtils?.buildOpenAIContent)
+      ? attUtils.buildOpenAIContent(currentPromptText, attachments)
+      : currentPromptText;
+    messages.push({ role: "user", content: currentContent });
 
     const tempToUse = temperature !== undefined ? temperature : (mode === "discuss" ? 0.4 : 0.2);
 

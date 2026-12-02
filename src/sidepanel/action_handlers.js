@@ -146,13 +146,14 @@ export const ActionHandlers = {
 
   async askGemini(promptOrOpts, selectedContext = "", pageProfile = null) {
     let payload = {};
-    if (typeof promptOrOpts === "object" && promptOrOpts !== null && promptOrOpts.prompt) {
+    if (typeof promptOrOpts === "object" && promptOrOpts !== null && (promptOrOpts.prompt !== undefined || (promptOrOpts.attachments && promptOrOpts.attachments.length > 0))) {
       payload = {
-        prompt: promptOrOpts.prompt,
+        prompt: promptOrOpts.prompt || "",
         history: promptOrOpts.history || [],
         mode: promptOrOpts.mode || "discuss",
         selectedContext: promptOrOpts.selectedContext || "",
-        pageProfile: promptOrOpts.pageProfile || null
+        pageProfile: promptOrOpts.pageProfile || null,
+        attachments: promptOrOpts.attachments || []
       };
     } else {
       payload = {

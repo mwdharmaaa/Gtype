@@ -71,6 +71,36 @@ test("AIClient validates missing keys, strips unsupported systemInstruction on r
       throw err;
     };
     await assert.rejects(() => AIClient.executeOpenAI({ apiKey: "k", prompt: "hi" }), /Permintaan timeout/);
+
+    // Verify multimodal inlineData attachments (image + PDF + text) pass into Gemini payload
+    calls.length = 0;
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push({ url, body });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: "Analisis lampiran selesai." }] } }] })
+      };
+    };
+    const mmRes = await AIClient.generateChat(
+      { provider: "gemini", apiKey: "g-key", model: "gemini-3.5-flash" },
+      {
+        prompt: "Ringkas foto tabel dan jurnal PDF ini.",
+        mode: "discuss",
+        attachments: [
+          { kind: "inline", name: "tabel.png", mimeType: "image/png", data: "iVBORw0KGgo=", sizeBytes: 120 },
+          { kind: "inline", name: "jurnal.pdf", mimeType: "application/pdf", data: "JVBERi0xLjQ=", sizeBytes: 400 },
+          { kind: "text", name: "catatan.txt", mimeType: "text/plain", textContent: "Catatan tambahan", sizeBytes: 16 }
+        ]
+      }
+    );
+    assert.equal(mmRes, "Analisis lampiran selesai.");
+    const sentParts = calls[0].body.contents[0].parts;
+    assert.ok(sentParts[0].text.includes("catatan.txt"));
+    assert.ok(sentParts[0].text.includes("Catatan tambahan"));
+    assert.deepEqual(sentParts[1], { inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" } });
+    assert.deepEqual(sentParts[2], { inlineData: { mimeType: "application/pdf", data: "JVBERi0xLjQ=" } });
   } finally {
     globalThis.fetch = origFetch;
   }

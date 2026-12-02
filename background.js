@@ -44,14 +44,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "EXECUTE_AGENT_PROMPT" || message.type === "ASK_GEMINI") {
     (async () => {
       try {
-        const { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null } = message;
+        const { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] } = message;
         const settings = await StorageService.getSettings();
         const text = await AIClient.generateChat(settings, {
           prompt,
           history,
           mode,
           selectedContext,
-          pageProfile
+          pageProfile,
+          attachments
         });
         sendResponse({ success: true, text });
       } catch (err) {
