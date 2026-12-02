@@ -17,6 +17,7 @@ test -f src/shared/format_protocol.js || { echo "[x] Missing format_protocol.js"
 test -f src/shared/anti_slop_rules.js || { echo "[x] Missing anti_slop_rules.js"; exit 1; }
 test -f src/shared/ai_detector.js || { echo "[x] Missing ai_detector.js"; exit 1; }
 test -f src/shared/attachment_utils.js || { echo "[x] Missing attachment_utils.js"; exit 1; }
+test -f src/shared/chat_edit_utils.js || { echo "[x] Missing chat_edit_utils.js"; exit 1; }
 test -f src/shared/response_parser.js || { echo "[x] Missing response_parser.js"; exit 1; }
 test -f src/content/ui/docs_ui_scanner.js || { echo "[x] Missing docs_ui_scanner.js"; exit 1; }
 test -f src/content/ui/docs_ui_driver.js || { echo "[x] Missing docs_ui_driver.js"; exit 1; }

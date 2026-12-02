@@ -57,6 +57,7 @@
         "src/shared/anti_slop_rules.js",
         "src/shared/ai_detector.js",
         "src/shared/attachment_utils.js",
+        "src/shared/chat_edit_utils.js",
         "src/shared/response_parser.js",
         "src/content/ui/docs_ui_scanner.js",
         "src/content/ui/docs_ui_driver.js",
