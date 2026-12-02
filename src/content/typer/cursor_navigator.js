@@ -16,6 +16,19 @@
     ".kix-page-header, .kix-page-footer, .kix-header-footer, .docs-headerfooter-bar, .kix-header-footer-bar, .docs-headerfooter-options, .kix-headerfooter-manager, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface'], [class*='headerfooter' i], [class*='HeaderFooter']";
   const HEADER_FOOTER_BAR_SELECTORS =
     ".docs-headerfooter-bar, .kix-header-footer-bar, .docs-headerfooter-options, .kix-headerfooter-manager, .kix-header-footer-toolbar, .kix-page-header-active, .kix-page-footer-active, .kix-header-footer-editor, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface'], [aria-label*='Header options' i], [aria-label*='Footer options' i], [aria-label*='Opsi header' i], [aria-label*='Opsi footer' i]";
+  const HEADER_FOOTER_BAR_CLASS_RE = /headerfooter|header-footer|HeaderFooter|page-header-active|page-footer-active/i;
+  const HEADER_FOOTER_BAR_TEXT_RE = /^(?:header|footer|catatan\s*kaki|kepala\s*halaman)|(?:header|footer)\s*options|opsi\s*(?:header|footer)/i;
+
+  function looksLikeHeaderFooterBar(el) {
+    if (!el) return false;
+    const cls = typeof el.className === "string" ? el.className : "";
+    if (HEADER_FOOTER_BAR_CLASS_RE.test(cls)) return true;
+    const aria = [el.getAttribute?.("aria-label"), el.getAttribute?.("aria-description")].filter(Boolean).join(" ").trim();
+    if (aria && HEADER_FOOTER_BAR_TEXT_RE.test(aria)) return true;
+    const txt = String(el.textContent || "").trim();
+    if (txt && txt.length <= 60 && HEADER_FOOTER_BAR_TEXT_RE.test(txt)) return true;
+    return false;
+  }
   const HEADER_FOOTER_LABEL_RE = /\b(header|footer|catatan\s*kaki|kepala\s*halaman|nomor\s*halaman)\b/i;
   const BODY_CONTENT_LABEL_RE = /\b(document\s*content|konten\s*dokumen)\b/i;
 
@@ -107,7 +120,7 @@
       for (const el of list) {
         if (!el) continue;
         if (el.closest?.("#docs-gemini-agent-root, #gtyipe-root, [role='menu'], [role='menuitem']")) continue;
-        if (isElementVisible(el)) return el;
+        if (looksLikeHeaderFooterBar(el) && isElementVisible(el)) return el;
       }
       return null;
     },

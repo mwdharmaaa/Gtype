@@ -74,7 +74,15 @@
   }
 
   window.DocsBridge = {
-    injectText(text) {
+    async injectText(text) {
+      if (window.CursorNavigator?.exitHeaderFooterIfActive) {
+        await window.CursorNavigator.exitHeaderFooterIfActive();
+      }
+      if (window.CursorNavigator?.isHeaderFooterActive?.()) {
+        showDocsNotification("DIBLOKIR (Aturan Mutlak): Kursor berada di slot Header/Footer. Klik tengah halaman dokumen.");
+        return false;
+      }
+
       const cleanText = (window.AutoTyper && typeof window.AutoTyper.cleanMarkdownForDocs === "function")
         ? window.AutoTyper.cleanMarkdownForDocs(text)
         : text;
@@ -95,6 +103,7 @@
       }).catch(() => {
         showDocsNotification("Teks gagal dimasukkan.");
       });
+      return true;
     },
     showNotification: showDocsNotification
   };
@@ -112,9 +121,15 @@
       (async () => {
         if (window.CursorNavigator) {
           await window.CursorNavigator.ensureContinuationPosition();
+          if (window.CursorNavigator.isHeaderFooterActive?.()) {
+            const msg = "DIBLOKIR (Aturan Mutlak): Kursor masih berada di slot Header/Footer (nomor halaman). Klik tengah dokumen lalu coba lagi.";
+            showDocsNotification(msg);
+            sendResponse({ success: false, error: msg });
+            return;
+          }
         }
-        window.DocsBridge.injectText(text);
-        sendResponse({ success: true });
+        const ok = await window.DocsBridge.injectText(text);
+        sendResponse({ success: Boolean(ok) });
       })();
       return true;
     }
@@ -139,6 +154,11 @@
           await window.CursorNavigator.moveToSection(targetSection);
         } else if (window.CursorNavigator) {
           await window.CursorNavigator.ensureContinuationPosition();
+        }
+        if (window.CursorNavigator?.isHeaderFooterActive?.()) {
+          const msg = "DIBLOKIR (Aturan Mutlak): Kursor masih berada di area Header/Footer (slot nomor halaman). GTyipe dilarang menulis isi naskah di slot halaman.";
+          showDocsNotification(msg);
+          return { success: false, error: msg };
         }
 
         if (window.AutoTyper) {

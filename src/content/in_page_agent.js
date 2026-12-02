@@ -875,10 +875,16 @@
       btnInsert.onclick = async () => {
         if (window.CursorNavigator) {
           await window.CursorNavigator.ensureContinuationPosition();
+          if (window.CursorNavigator.isHeaderFooterActive?.()) {
+            statusText.textContent = "DIBLOKIR (Aturan Mutlak): Kursor masih berada di slot Header/Footer (nomor halaman). Klik tengah dokumen.";
+            return;
+          }
         }
         if (window.DocsBridge && window.DocsBridge.injectText) {
-          window.DocsBridge.injectText(targetDraftContent);
-          statusText.textContent = "Draf berhasil dimasukkan ke posisi kelanjutan naskah.";
+          const ok = await window.DocsBridge.injectText(targetDraftContent);
+          statusText.textContent = ok
+            ? "Draf berhasil dimasukkan ke posisi kelanjutan naskah."
+            : "DIBLOKIR (Aturan Mutlak): Dilarang menulis isi di slot Header/Footer.";
         } else {
           navigator.clipboard.writeText(targetDraftContent);
           statusText.textContent = "Draf disalin ke clipboard.";

@@ -145,7 +145,10 @@
       return getKeystrokeEngine()?.resolveKeyDescriptor(ch);
     },
 
-    async typeText(text, target = null, iframe = null) {
+    async typeText(text, target = null, iframe = null, opts = {}) {
+      if (!opts?.allowHeaderFooter && this.isHeaderFooterLocked(getCursorNavigator())) {
+        return false;
+      }
       return Boolean(await getKeystrokeEngine()?.typeText(text, target, iframe, {
         shouldAbort: () => this.abortRequested
       }));
@@ -191,6 +194,15 @@
 
     isHeaderOrFooterNode(el) {
       return Boolean(getCursorNavigator()?.isHeaderOrFooterNode(el));
+    },
+
+    isHeaderFooterLocked(nav = null) {
+      const navigator = nav || getCursorNavigator();
+      if (navigator?.isHeaderFooterActive?.()) return true;
+      if (navigator?.findVisibleHeaderFooterBar?.()) return true;
+      if (this.isHeaderOrFooterNode(document.activeElement)) return true;
+      if (this.isHeaderOrFooterNode(document.querySelector?.(".kix-cursor"))) return true;
+      return false;
     },
 
     queryBodyTextNodes(selector) {
@@ -272,6 +284,13 @@
         if (nav && typeof nav.exitHeaderFooterIfActive === "function") {
           await nav.exitHeaderFooterIfActive();
         }
+        if (this.isHeaderFooterLocked(nav)) {
+          this.isTyping = false;
+          if (options.onError) {
+            options.onError("DIBLOKIR (Aturan Mutlak): Kursor masih berada di area Header/Footer (slot nomor halaman). GTyipe dilarang menulis isi naskah di slot halaman. Klik area tengah halaman dokumen lalu coba lagi.");
+          }
+          return false;
+        }
 
         let target = this.getEditorTarget();
         let iframe = this.getEditorIframe();
@@ -301,6 +320,13 @@
           if (nav) {
             await nav.ensureContinuationPosition();
           }
+        }
+        if (this.isHeaderFooterLocked(nav)) {
+          this.isTyping = false;
+          if (options.onError) {
+            options.onError("DIBLOKIR (Aturan Mutlak): Kursor masih berada di area Header/Footer (slot nomor halaman). GTyipe dilarang menulis isi naskah di slot halaman. Klik area tengah halaman dokumen lalu coba lagi.");
+          }
+          return false;
         }
 
         target = this.getEditorTarget();
@@ -380,6 +406,24 @@
         const hasEmptyIfrSel = iframe?.contentDocument?.getSelection?.()?.rangeCount === 0;
         if (!target || !target.isConnected || hasEmptyIfrSel) {
           this.focusEditor();
+          target = this.getEditorTarget();
+          iframe = this.getEditorIframe();
+        }
+
+        const nav = getCursorNavigator();
+        if (this.isHeaderFooterLocked(nav)) {
+          if (nav?.exitHeaderFooterIfActive) {
+            await nav.exitHeaderFooterIfActive();
+          }
+          if (this.isHeaderFooterLocked(nav)) {
+            this.isTyping = false;
+            this.isPaused = false;
+            this.currentDraftContext = null;
+            if (onError) {
+              onError("DIBLOKIR (Aturan Mutlak): Kursor masuk ke area Header/Footer (slot nomor halaman). Pengetikan dihentikan.");
+            }
+            return false;
+          }
           target = this.getEditorTarget();
           iframe = this.getEditorIframe();
         }

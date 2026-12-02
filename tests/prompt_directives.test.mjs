@@ -35,4 +35,5 @@ test("format_prompt_directives exposes native format action schemas for tables a
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("insertTable"));
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("setHeaderFooterText"));
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("runAutonomousUi"));
+  assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("ATURAN MUTLAK SLOT HALAMAN"));
 });

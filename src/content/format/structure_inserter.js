@@ -195,6 +195,14 @@
   }
 
   async function setHeaderFooterText({ position = "header", text = "", alignment, clearExisting = true }) {
+    const trimmed = String(text || "").trim();
+    if (/\r?\n/.test(trimmed) || trimmed.length > 80 || /[.!?]\s+[A-Z]/.test(trimmed)) {
+      return {
+        success: false,
+        error: "DIBLOKIR (Aturan Mutlak): Slot Header/Footer hanya untuk penomoran/label halaman singkat, dilarang mengisi isi naskah."
+      };
+    }
+
     const h = dom();
     const opened = await openInsertSubmenu([/headers?\s*(?:&|and|dan)\s*footers?/i, /header\s*(?:&|dan)\s*footer/i]);
     const sideRe = position === "footer" ? [/^footer$/i, /\bfooter\b/i] : [/^header$/i, /\bheader\b/i];
@@ -214,7 +222,7 @@
       h.dispatchEditorShortcut("Backspace", "Backspace", 8);
     }
     if (text && root.AutoTyper?.typeText) {
-      await root.AutoTyper.typeText(text);
+      await root.AutoTyper.typeText(text, null, null, { allowHeaderFooter: true });
     }
     if (alignment && root.GTyipeTypographyFormatter) {
       h.selectAllDocument();
