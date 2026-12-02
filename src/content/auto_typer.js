@@ -567,9 +567,12 @@
           // Ketik teks alinea menggunakan sequence event keyboard asli Docs
           await this.typeText(textToType, target, iframe);
 
-          this.insertNewline(target, iframe);
-          if (isList && i + 1 < total) {
-            await new Promise((r) => setTimeout(r, 15));
+          // Jangan tekan Enter di ujung poin daftar terakhir agar Docs tidak memunculkan nomor kosong (mis. "3. |")
+          if (!isList || i + 1 < total) {
+            this.insertNewline(target, iframe);
+            if (isList && i + 1 < total) {
+              await new Promise((r) => setTimeout(r, 15));
+            }
           }
 
           // Jika blok berikutnya adalah Sub-bab baru:

@@ -149,3 +149,68 @@ test("CursorNavigator detects Canvas iframe aria-label Footer/Header and clamps 
   assert.equal(nav.isHeaderFooterActive(), false, "Footer surface must be exited after viewport-safe body click");
   assert.equal(typeof scrolledIntoView, "boolean");
 });
+
+test("CursorNavigator.ensureContinuationPosition exits active list after continuation newline", async () => {
+  let listPressed = true;
+  let newlineInserted = false;
+  const target = {
+    isConnected: true,
+    getAttribute: () => "Document content",
+    focus() {},
+    dispatchEvent() { return true; }
+  };
+  const ifrDoc = {
+    activeElement: target,
+    body: target,
+    getSelection: () => ({ rangeCount: 1 }),
+    querySelector: () => target,
+    execCommand(cmd) {
+      if (cmd === "insertParagraph") newlineInserted = true;
+      return true;
+    }
+  };
+  const iframe = { contentDocument: ifrDoc, contentWindow: { focus() {} } };
+  const bodyNode = {
+    textContent: "2. Manfaat Praktis: Selesai.",
+    scrollIntoView() {},
+    getBoundingClientRect: () => ({ left: 100, top: 200, width: 600, height: 24, right: 700, bottom: 224 }),
+    dispatchEvent() { return true; },
+    closest: () => null
+  };
+  const numberedBtn = {
+    id: "numberedListButton",
+    classList: { contains: () => false },
+    getAttribute: (a) => (a === "aria-pressed" ? (listPressed ? "true" : "false") : null),
+    getBoundingClientRect: () => ({ left: 10, top: 10, width: 20, height: 20 }),
+    dispatchEvent(e) { if (e.type === "click") listPressed = false; return true; },
+    click() { listPressed = false; }
+  };
+
+  globalThis.window = globalThis;
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.getComputedStyle = () => ({ display: "block", visibility: "visible" });
+  globalThis.document = {
+    activeElement: target,
+    body: target,
+    getElementById: (id) => (id === "numberedListButton" ? numberedBtn : null),
+    querySelector: (sel) => (sel.includes("texteventtarget") ? iframe : (sel.includes("numberedListButton") ? numberedBtn : null)),
+    querySelectorAll: (sel) => (sel.includes("kix-lineview-text-block") || sel.includes("kix-paragraphrenderer") ? [bodyNode] : [])
+  };
+
+  delete globalThis.AutoTyper;
+  delete globalThis.GTyipeCursorNavigator;
+  delete globalThis.CursorNavigator;
+  delete globalThis.GTyipeToolbarFormatter;
+  delete require.cache[require.resolve("../src/content/typer/toolbar_formatter.js")];
+  delete require.cache[require.resolve("../src/content/typer/cursor_navigator.js")];
+  require("../src/content/typer/toolbar_formatter.js");
+  const nav = require("../src/content/typer/cursor_navigator.js");
+
+  const ok = await nav.ensureContinuationPosition();
+  assert.equal(ok, true);
+  assert.equal(newlineInserted, true);
+  assert.equal(listPressed, false, "ensureContinuationPosition must exit active numbered/bullet list after newline");
+});

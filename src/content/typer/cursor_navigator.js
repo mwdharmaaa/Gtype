@@ -372,7 +372,13 @@
         } else {
           getKeystrokes()?.insertNewline(tgt, ifr);
         }
-        await new Promise((r) => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 15));
+        const tb = root.GTyipeToolbarFormatter;
+        if (tb?.isListActive?.("numbered") || tb?.isListActive?.("bullet")) {
+          await tb.exitActiveList?.(tgt, ifr);
+        } else if (root.AutoTyper?.isListActive?.("numbered") || root.AutoTyper?.isListActive?.("bullet")) {
+          await root.AutoTyper.exitActiveList?.(tgt, ifr);
+        }
       }
 
       this.focusEditor();
