@@ -264,9 +264,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       const rawSpeed = parseInt(document.getElementById("setting-speed").value, 10);
       const speed = isNaN(rawSpeed) ? 0 : rawSpeed;
+      const sourceContext = [cleanPrompt, currentSelectionContext, currentPageProfile?.fullText]
+        .filter(Boolean)
+        .join("\n");
       const card = renderGeminiCard(responseText, speed, (status) => {
         footerStatus.textContent = status;
-      }, currentMode, (optPrompt) => submitPrompt(optPrompt));
+      }, currentMode, (optPrompt) => submitPrompt(optPrompt), {
+        sourceContext,
+        writingFingerprint: currentPageProfile?.writingFingerprint || null
+      });
 
       messagesList.appendChild(card);
       card.scrollIntoView({ behavior: "smooth" });

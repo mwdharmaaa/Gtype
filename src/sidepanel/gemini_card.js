@@ -5,6 +5,7 @@
  */
 
 import { ActionHandlers } from "./action_handlers.js";
+import { renderDetectorReport } from "./ai_detector_panel.js";
 import "../shared/response_parser.js";
 
 function escapeHtml(str) {
@@ -27,7 +28,7 @@ export function parseResponseDraft(rawText) {
   };
 }
 
-export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onOptionClick = null) {
+export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onOptionClick = null, contextData = {}) {
   const card = document.createElement("div");
   card.className = "gemini-card";
 
@@ -103,10 +104,12 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
     ${formatPlanHtml}
     ${discussionText ? `<div class="gemini-card-body">${escapeHtml(discussionText)}</div>` : ""}
     ${draftBoxHtml}
+    <div class="ai-detector-panel" style="display: none;"></div>
 
     <div class="card-action-bar">
       <button type="button" class="action-btn-type btn-auto-type">Ketik Otomatis ke Docs</button>
       <button type="button" class="action-btn-sec btn-instant-insert">Insert Langsung</button>
+      <button type="button" class="action-btn-sec btn-check-ai">Cek Pola AI</button>
       <button type="button" class="action-btn-sec btn-copy">Salin</button>
     </div>
     <div class="refine-chips-row">
@@ -121,8 +124,44 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
     </div>
   `;
 
-  // Content to be typed/inserted into Google Docs (clean draft prioritized)
-  const targetContent = hasDraft ? draftText : (discussionText || rawText);
+  // Content to be typed/inserted into Google Docs (clean draft prioritized, updated on refine)
+  let currentTargetContent = hasDraft ? draftText : (discussionText || rawText);
+  const detectorPanelEl = card.querySelector(".ai-detector-panel");
+
+  const runRefine = async (refineType) => {
+    onStatus(`Menyempurnakan (${refineType})...`);
+    try {
+      const refined = await ActionHandlers.refineText(currentTargetContent, refineType);
+      currentTargetContent = refined;
+      if (hasDraft) {
+        const draftBodyEl = card.querySelector(".gemini-draft-body");
+        if (draftBodyEl) draftBodyEl.textContent = refined;
+      } else {
+        const bodyEl = card.querySelector(".gemini-card-body");
+        if (bodyEl) bodyEl.textContent = refined;
+      }
+      if (detectorPanelEl && detectorPanelEl.style.display !== "none") {
+        runLocalAiAudit(false);
+      }
+      onStatus("Teks berhasil disempurnakan. Siap diketik ke Docs.");
+    } catch (err) {
+      onStatus(`Error refine: ${err.message}`);
+    }
+  };
+
+  const runLocalAiAudit = (announce = true) => {
+    const detector = globalThis.GTyipeAiDetector;
+    if (!detector || typeof detector.analyzeDraft !== "function" || !detectorPanelEl) {
+      if (announce) onStatus("Modul detektor AI lokal belum termuat.");
+      return null;
+    }
+    const report = detector.analyzeDraft(currentTargetContent, contextData || {});
+    renderDetectorReport(detectorPanelEl, report, () => runRefine("humanize"));
+    if (announce) {
+      onStatus(`Audit Pola AI: ${report.riskLabel} (${report.metrics.sentenceCount} kalimat, simpangan baku ${report.metrics.sentenceStdDev} kata).`);
+    }
+    return report;
+  };
 
   if (hasClarification && clarification && typeof onOptionClick === "function") {
     card.querySelectorAll(".gemini-clarification-opt-btn").forEach((btn) => {
@@ -156,7 +195,7 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
   card.querySelector(".btn-auto-type").onclick = async () => {
     onStatus("GTyipe sedang memasukkan draf ke dokumen Docs...");
     try {
-      await ActionHandlers.autoTypeToDocs(targetContent, 0, null, "end", formatPlan?.actions || []);
+      await ActionHandlers.autoTypeToDocs(currentTargetContent, 0, null, "end", formatPlan?.actions || []);
       onStatus("Selesai memasukkan satu draf ke dokumen Docs.");
     } catch (err) {
       onStatus(`Error: ${err.message}`);
@@ -165,16 +204,24 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
 
   card.querySelector(".btn-instant-insert").onclick = async () => {
     try {
-      await ActionHandlers.insertToDocs(targetContent);
+      await ActionHandlers.insertToDocs(currentTargetContent);
       onStatus("Konten dimasukkan ke dokumen.");
     } catch (err) {
       onStatus(`Error: ${err.message}`);
     }
   };
 
+  card.querySelector(".btn-check-ai").onclick = () => {
+    if (detectorPanelEl && detectorPanelEl.style.display !== "none") {
+      detectorPanelEl.style.display = "none";
+      return;
+    }
+    runLocalAiAudit(true);
+  };
+
   card.querySelector(".btn-copy").onclick = async () => {
     try {
-      await navigator.clipboard.writeText(targetContent);
+      await navigator.clipboard.writeText(currentTargetContent);
       onStatus("Draf disalin ke clipboard.");
     } catch (err) {
       onStatus(`Error: ${err.message}`);
@@ -182,22 +229,7 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
   };
 
   card.querySelectorAll(".refine-chip").forEach((chip) => {
-    chip.onclick = async () => {
-      onStatus(`Menyempurnakan (${chip.dataset.refine})...`);
-      try {
-        const refined = await ActionHandlers.refineText(targetContent, chip.dataset.refine);
-        if (hasDraft) {
-          const draftBodyEl = card.querySelector(".gemini-draft-body");
-          if (draftBodyEl) draftBodyEl.textContent = refined;
-        } else {
-          const bodyEl = card.querySelector(".gemini-card-body");
-          if (bodyEl) bodyEl.textContent = refined;
-        }
-        onStatus("Teks berhasil disempurnakan. Siap diketik ke Docs.");
-      } catch (err) {
-        onStatus(`Error refine: ${err.message}`);
-      }
-    };
+    chip.onclick = () => runRefine(chip.dataset.refine);
   });
 
   return card;

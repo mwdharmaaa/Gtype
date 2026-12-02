@@ -903,3 +903,128 @@ input:focus, select:focus {
 .gemini-format-plan-item {
   line-height: 1.35;
 }
+
+/* Local Forensic AI Detector Panel */
+.ai-detector-panel {
+  background-color: #141416;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-detector-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-detector-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #f4f4f5;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.ai-risk-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+}
+
+.ai-risk-badge.risk-low {
+  background-color: #1f1f22;
+  color: #d4d4d8;
+  border-color: #3f3f46;
+}
+
+.ai-risk-badge.risk-medium {
+  background-color: #27272a;
+  color: #f4f4f5;
+  border-color: #71717a;
+}
+
+.ai-risk-badge.risk-high {
+  background-color: #e4e4e7;
+  color: #121212;
+  border-color: #ffffff;
+}
+
+.ai-risk-badge.risk-insufficient {
+  background-color: #18181b;
+  color: #a1a1aa;
+}
+
+.ai-detector-metrics {
+  font-size: 11px;
+  color: #a1a1aa;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 6px;
+}
+
+.ai-detector-findings,
+.ai-detector-snippets {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: #d4d4d8;
+}
+
+.ai-finding-ev,
+.ai-snippet-tip {
+  font-size: 10px;
+  color: #a1a1aa;
+  margin-top: 2px;
+}
+
+.ai-snippet-quote {
+  font-style: italic;
+  color: #e4e4e7;
+}
+
+.ai-detector-sub {
+  font-size: 10px;
+  font-weight: 600;
+  color: #d4d4d8;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.ai-claims-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ai-claim-chip {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: #202024;
+  border: 1px solid #3f3f46;
+  color: #e4e4e7;
+}
+
+.ai-detector-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 6px;
+}
+
+.ai-detector-disclaimer {
+  font-size: 10px;
+  color: #888888;
+  line-height: 1.35;
+}

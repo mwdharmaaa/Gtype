@@ -27,6 +27,7 @@ test("manifest.json, sidepanel.html, and content_scripts maintain valid paths an
   const idx = (file) => jsFiles.indexOf(file);
   assert.ok(idx("src/shared/format_protocol.js") > idx("src/shared/format_presets.js"));
   assert.ok(idx("src/shared/format_protocol.js") > idx("src/shared/format_protocol_ext.js"));
+  assert.ok(idx("src/shared/ai_detector.js") > idx("src/shared/anti_slop_rules.js"));
   assert.ok(idx("src/content/typer/editor_bridge.js") < idx("src/content/auto_typer.js"));
   assert.ok(idx("src/content/typer/draft_parser.js") < idx("src/content/auto_typer.js"));
   assert.ok(idx("src/content/typer/keystroke_engine.js") < idx("src/content/auto_typer.js"));

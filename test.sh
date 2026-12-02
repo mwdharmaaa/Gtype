@@ -15,6 +15,7 @@ test -f src/shared/format_presets.js || { echo "[x] Missing format_presets.js"; 
 test -f src/shared/format_protocol_ext.js || { echo "[x] Missing format_protocol_ext.js"; exit 1; }
 test -f src/shared/format_protocol.js || { echo "[x] Missing format_protocol.js"; exit 1; }
 test -f src/shared/anti_slop_rules.js || { echo "[x] Missing anti_slop_rules.js"; exit 1; }
+test -f src/shared/ai_detector.js || { echo "[x] Missing ai_detector.js"; exit 1; }
 test -f src/shared/response_parser.js || { echo "[x] Missing response_parser.js"; exit 1; }
 test -f src/content/ui/docs_ui_scanner.js || { echo "[x] Missing docs_ui_scanner.js"; exit 1; }
 test -f src/content/ui/docs_ui_driver.js || { echo "[x] Missing docs_ui_driver.js"; exit 1; }
@@ -50,6 +51,7 @@ test -f src/sidepanel/sidepanel.html || { echo "[x] Missing sidepanel.html"; exi
 test -f src/sidepanel/sidepanel.css || { echo "[x] Missing sidepanel.css"; exit 1; }
 test -f src/sidepanel/sidepanel.js || { echo "[x] Missing sidepanel.js"; exit 1; }
 test -f src/sidepanel/gemini_card.js || { echo "[x] Missing gemini_card.js"; exit 1; }
+test -f src/sidepanel/ai_detector_panel.js || { echo "[x] Missing ai_detector_panel.js"; exit 1; }
 test -f src/sidepanel/diff_viewer.js || { echo "[x] Missing diff_viewer.js"; exit 1; }
 test -f src/sidepanel/action_handlers.js || { echo "[x] Missing action_handlers.js"; exit 1; }
 
