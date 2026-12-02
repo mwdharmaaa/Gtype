@@ -25,7 +25,10 @@
 
   function clickElement(el, options = {}) {
     if (!el) return false;
-    try { el.scrollIntoView?.({ block: "nearest", inline: "nearest" }); } catch {}
+    const inChromeOrMenu = Boolean(el.closest?.("#docs-chrome, .goog-menu, [role='menu'], [role='menubar'], [role='toolbar']"));
+    if (!inChromeOrMenu) {
+      try { el.scrollIntoView?.({ block: "nearest", inline: "nearest" }); } catch {}
+    }
     const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 10, top: 10, width: 20, height: 20 };
     const cx = rect.left + Math.max(1, rect.width / 2);
     const cy = rect.top + Math.max(1, rect.height / 2);
@@ -84,7 +87,11 @@
   }
 
   async function closeMenus() {
+    if (document.activeElement && document.activeElement !== document) {
+      pressKey("Escape", {}, document.activeElement);
+    }
     pressKey("Escape", {}, document);
+    root.GTyipeDomHelpers?.dismissStrayHeadingMenus?.(document);
     await wait(20);
   }
 

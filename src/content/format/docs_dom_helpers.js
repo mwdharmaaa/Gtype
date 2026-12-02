@@ -66,16 +66,51 @@
   }
 
   function isVisible(el) {
-    if (!el) return false;
+    if (!el || el.isConnected === false) return false;
     try {
-      if (el.getAttribute?.("aria-hidden") === "true") return false;
-      const style = root.getComputedStyle ? root.getComputedStyle(el) : el.style;
-      if (style && (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")) return false;
+      let cur = el;
+      let depth = 0;
+      while (cur && depth < 8) {
+        if (cur.getAttribute?.("aria-hidden") === "true") return false;
+        const style = root.getComputedStyle ? root.getComputedStyle(cur) : cur.style;
+        if (style && (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")) return false;
+        cur = cur.parentElement || null;
+        depth++;
+      }
       const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      return !rect || rect.width > 0 || rect.height > 0;
+      if (!rect) return true;
+      if (rect.width === 0 && rect.height === 0) return false;
+      const right = typeof rect.right === "number" ? rect.right : (rect.left || 0) + (rect.width || 0);
+      if (typeof rect.left === "number" && (rect.left < -500 || right <= 0)) return false;
+      return true;
     } catch {
       return true;
     }
+  }
+
+  function dismissStrayHeadingMenus(doc = document) {
+    if (!doc?.querySelectorAll) return 0;
+    let dismissed = 0;
+    try {
+      const accExpanded = doc.querySelector?.("#docs-accessibility-menu[aria-expanded='true'], [aria-label*='Aksesibilitas'][aria-expanded='true']");
+      if (accExpanded) return 0;
+      const menus = doc.querySelectorAll(".goog-menu, [role='menu']");
+      for (const menu of menus) {
+        const txt = String(menu.textContent || "");
+        if (!/pindah\s+ke\s+tajuk|move\s+to\s+(?:next|previous)\s+heading/i.test(txt)) continue;
+        if (menu.style) {
+          menu.style.display = "none";
+          menu.style.visibility = "hidden";
+          menu.style.pointerEvents = "none";
+        }
+        dismissed++;
+      }
+      if (dismissed > 0 && typeof KeyboardEvent !== "undefined" && typeof doc.dispatchEvent === "function") {
+        const esc = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true };
+        doc.dispatchEvent(new KeyboardEvent("keydown", esc));
+      }
+    } catch {}
+    return dismissed;
   }
 
   function queryAll(selectors, container = document) {
@@ -235,6 +270,7 @@
     dispatchEditorShortcut,
     selectAllDocument,
     collapseSelectionToEnd,
-    setInputValue
+    setInputValue,
+    dismissStrayHeadingMenus
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

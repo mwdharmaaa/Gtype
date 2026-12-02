@@ -377,19 +377,69 @@
     return /\b(?:title|subtitle|subjudul|heading\s*[1-6]|judul(?:\s*[1-6])?)\b/i.test(label);
   }
 
+  function isStyleItemActuallyVisible(item) {
+    if (!item || item.isConnected === false) return false;
+    if (root.GTyipeDomHelpers?.isVisible) {
+      return root.GTyipeDomHelpers.isVisible(item);
+    }
+    try {
+      let cur = item;
+      let depth = 0;
+      while (cur && depth < 8) {
+        if (cur.getAttribute?.("aria-hidden") === "true") return false;
+        const st = root.getComputedStyle ? root.getComputedStyle(cur) : cur.style;
+        if (st && (st.display === "none" || st.visibility === "hidden" || st.opacity === "0")) return false;
+        cur = cur.parentElement || null;
+        depth++;
+      }
+      const r = item.getBoundingClientRect ? item.getBoundingClientRect() : null;
+      if (!r) return true;
+      if (r.width === 0 && r.height === 0) return false;
+      const right = typeof r.right === "number" ? r.right : (r.left || 0) + (r.width || 0);
+      if (typeof r.left === "number" && (r.left < -500 || right <= 0)) return false;
+      return true;
+    } catch {
+      return true;
+    }
+  }
+
+  function dismissStrayHeadingMenus() {
+    if (root.GTyipeDomHelpers?.dismissStrayHeadingMenus) {
+      return root.GTyipeDomHelpers.dismissStrayHeadingMenus(document);
+    }
+    let dismissed = 0;
+    try {
+      const menus = document.querySelectorAll(".goog-menu, [role='menu']");
+      for (const menu of menus) {
+        const txt = String(menu.textContent || "");
+        if (!/pindah\s+ke\s+tajuk|move\s+to\s+(?:next|previous)\s+heading/i.test(txt)) continue;
+        if (menu.style) {
+          menu.style.display = "none";
+          menu.style.visibility = "hidden";
+          menu.style.pointerEvents = "none";
+        }
+        dismissed++;
+      }
+      if (dismissed > 0 && typeof KeyboardEvent !== "undefined") {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+      }
+    } catch {}
+    return dismissed;
+  }
+
   async function selectHeadingStyleFromMenu(styleKey) {
     const styleBtn = getHeadingStyleSelect();
     if (!styleBtn) return false;
 
     const findVisibleStyleItem = (patternFn, excludeEl = null) => {
+      const menubarEl = document.getElementById("docs-menubar");
       const items = document.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='option']");
       for (const item of items) {
         if (!item || item === excludeEl) continue;
-        try {
-          const st = root.getComputedStyle ? root.getComputedStyle(item) : item.style;
-          if (st && (st.display === "none" || st.visibility === "hidden")) continue;
-        } catch {}
+        if (menubarEl?.contains?.(item)) continue;
+        if (!isStyleItemActuallyVisible(item)) continue;
         const txt = String(item.textContent || item.innerText || item.getAttribute?.("aria-label") || "").trim();
+        if (/pindah\s+ke\s+tajuk|move\s+to\s+(?:next|previous)\s+heading/i.test(txt)) continue;
         if (txt && patternFn(txt)) return item;
       }
       return null;
@@ -405,49 +455,63 @@
       return null;
     };
 
-    triggerSingleMenuClick(styleBtn);
-    const mainItem = await waitForStyleItem((txt) => styleMatchesTarget(txt, styleKey), 350);
-    if (!mainItem) {
+    const closeDropdown = () => {
       try {
         const esc = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true };
         styleBtn.dispatchEvent(new KeyboardEvent("keydown", esc));
+        document.dispatchEvent(new KeyboardEvent("keydown", esc));
       } catch {}
-      return false;
-    }
+      dismissStrayHeadingMenus();
+    };
 
     try {
-      const rect = mainItem.getBoundingClientRect ? mainItem.getBoundingClientRect() : { left: 10, top: 10, width: 60, height: 20 };
-      const mOpts = { bubbles: true, cancelable: true, view: root, clientX: rect.left + 10, clientY: rect.top + 8 };
-      mainItem.dispatchEvent(new MouseEvent("mouseenter", mOpts));
-      mainItem.dispatchEvent(new MouseEvent("mouseover", mOpts));
-      mainItem.dispatchEvent(new MouseEvent("mousemove", mOpts));
-    } catch {}
+      triggerSingleMenuClick(styleBtn);
+      const mainItem = await waitForStyleItem((txt) => styleMatchesTarget(txt, styleKey), 350);
+      if (!mainItem) {
+        closeDropdown();
+        return false;
+      }
 
-    const subItem = mainItem.getAttribute?.("aria-haspopup") === "true"
-      ? await waitForStyleItem((txt) => /^(?:apply|terapkan)\b/i.test(txt), 180, mainItem)
-      : null;
+      try {
+        const rect = mainItem.getBoundingClientRect ? mainItem.getBoundingClientRect() : { left: 10, top: 10, width: 60, height: 20 };
+        const mOpts = { bubbles: true, cancelable: true, view: root, clientX: rect.left + 10, clientY: rect.top + 8 };
+        mainItem.dispatchEvent(new MouseEvent("mouseenter", mOpts));
+        mainItem.dispatchEvent(new MouseEvent("mouseover", mOpts));
+        mainItem.dispatchEvent(new MouseEvent("mousemove", mOpts));
+      } catch {}
 
-    if (subItem) {
-      triggerSingleMenuClick(subItem);
-    } else {
-      triggerSingleMenuClick(mainItem);
+      const subItem = mainItem.getAttribute?.("aria-haspopup") === "true"
+        ? await waitForStyleItem((txt) => /^(?:apply|terapkan)\b/i.test(txt), 180, mainItem)
+        : null;
+
+      if (subItem) {
+        triggerSingleMenuClick(subItem);
+      } else {
+        triggerSingleMenuClick(mainItem);
+      }
+      await new Promise((r) => setTimeout(r, 15));
+      return true;
+    } finally {
+      closeDropdown();
     }
-    await new Promise((r) => setTimeout(r, 15));
-    return true;
   }
 
   async function applyParagraphStyle(styleLevel = 0, target = null, iframe = null, state = {}) {
     const raw = String(styleLevel ?? 0).trim().toLowerCase();
     const styleKey = raw === "title" ? "title" : Math.max(0, Math.min(6, parseInt(raw, 10) || 0));
 
+    const styleBtn = getHeadingStyleSelect();
     if (styleKey !== "title") {
       applyHeading(styleKey, target);
+      if (styleBtn && !styleMatchesTarget(getCurrentParagraphStyleLabel(), styleKey)) {
+        await new Promise((r) => setTimeout(r, 12));
+      }
     }
 
-    const styleBtn = getHeadingStyleSelect();
     if (styleBtn && !styleMatchesTarget(getCurrentParagraphStyleLabel(), styleKey)) {
       await selectHeadingStyleFromMenu(styleKey);
     }
+    dismissStrayHeadingMenus();
 
     // Reset typography caches so exact thesis font/size/bold/alignment are re-applied cleanly
     state.currentFontSize = null;
@@ -648,6 +712,7 @@
     stepFontSize,
     applyAlignment,
     dismissSpellPopup,
+    dismissStrayHeadingMenus,
     applyHeading,
     isParagraphHeadingActive,
     applyParagraphStyle,

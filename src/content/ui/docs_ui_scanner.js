@@ -24,17 +24,26 @@
   function isElementVisible(el) {
     if (!el || el.isConnected === false) return false;
     try {
-      if (el.getAttribute?.("aria-hidden") === "true") return false;
-      const inline = el.style;
-      if (inline && (inline.display === "none" || inline.visibility === "hidden" || inline.opacity === "0")) {
-        return false;
-      }
-      const style = root.getComputedStyle ? root.getComputedStyle(el) : inline;
-      if (style && (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")) {
-        return false;
+      let cur = el;
+      let depth = 0;
+      while (cur && depth < 6) {
+        if (cur.getAttribute?.("aria-hidden") === "true") return false;
+        const inline = cur.style;
+        if (inline && (inline.display === "none" || inline.visibility === "hidden" || inline.opacity === "0")) {
+          return false;
+        }
+        const style = root.getComputedStyle ? root.getComputedStyle(cur) : inline;
+        if (style && (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")) {
+          return false;
+        }
+        cur = cur.parentElement || null;
+        depth++;
       }
       const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      return !rect || rect.width > 0 || rect.height > 0;
+      if (!rect) return true;
+      if (rect.width === 0 && rect.height === 0) return false;
+      if (typeof rect.left === "number" && rect.left < -500) return false;
+      return true;
     } catch {
       return true;
     }

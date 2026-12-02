@@ -166,6 +166,24 @@
             container.style.pointerEvents = "none";
           } catch {}
         }
+
+        if (window.GTyipeDomHelpers?.dismissStrayHeadingMenus) {
+          window.GTyipeDomHelpers.dismissStrayHeadingMenus(document);
+        } else {
+          const accExpanded = document.querySelector?.("#docs-accessibility-menu[aria-expanded='true'], [aria-label*='Aksesibilitas'][aria-expanded='true']");
+          if (!accExpanded) {
+            const menus = document.querySelectorAll?.(".goog-menu, [role='menu']") || [];
+            for (const menu of menus) {
+              const txt = String(menu.textContent || "");
+              if (!/pindah\s+ke\s+tajuk|move\s+to\s+(?:next|previous)\s+heading/i.test(txt)) continue;
+              if (menu.style) {
+                menu.style.display = "none";
+                menu.style.visibility = "hidden";
+                menu.style.pointerEvents = "none";
+              }
+            }
+          }
+        }
       } catch {}
     }
 
@@ -177,7 +195,12 @@
           for (const node of m.addedNodes) {
             if (node.nodeType === Node.ELEMENT_NODE) {
               const cls = typeof node.className === "string" ? node.className : "";
-              if (cls.includes("SpellWiz") || cls.includes("docsSpellWiz") || cls.includes("spell")) {
+              if (
+                cls.includes("SpellWiz") ||
+                cls.includes("docsSpellWiz") ||
+                cls.includes("spell") ||
+                cls.includes("goog-menu")
+              ) {
                 scheduled = true;
                 setTimeout(() => { scheduled = false; dismissSpellPopups(); }, 80);
                 return;
