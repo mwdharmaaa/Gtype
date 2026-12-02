@@ -97,11 +97,99 @@
     return list.indexOf(targetEl);
   }
 
+  /**
+   * Mounts an inline textarea editor with Save/Cancel controls inside a user message bubble.
+   * Shared by Side Panel and In-Page Overlay to avoid duplicated keyboard/focus/validation logic.
+   */
+  function mountInlinePromptEditor({
+    bubbleEl,
+    topRowEl,
+    initialText,
+    attachments = [],
+    classes,
+    onInvalid,
+    onCommit
+  }) {
+    if (!bubbleEl || !topRowEl || bubbleEl.classList.contains(classes.editing)) return null;
+    bubbleEl.classList.add(classes.editing);
+    topRowEl.style.display = "none";
+
+    const doc = bubbleEl.ownerDocument;
+    const editorWrap = doc.createElement("div");
+    editorWrap.className = classes.editor;
+
+    const editArea = doc.createElement("textarea");
+    editArea.className = classes.input;
+    editArea.rows = 2;
+    editArea.value = initialText;
+
+    const actionsRow = doc.createElement("div");
+    actionsRow.className = classes.actions;
+
+    const cancelBtn = doc.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = classes.cancel;
+    cancelBtn.textContent = "Batal";
+
+    const saveBtn = doc.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = classes.save;
+    saveBtn.textContent = "Kirim Ulang";
+
+    actionsRow.appendChild(cancelBtn);
+    actionsRow.appendChild(saveBtn);
+    editorWrap.appendChild(editArea);
+    editorWrap.appendChild(actionsRow);
+    bubbleEl.insertBefore(editorWrap, topRowEl.nextSibling);
+
+    const autoFit = () => {
+      editArea.style.height = "auto";
+      editArea.style.height = `${Math.min(editArea.scrollHeight, 180)}px`;
+    };
+    autoFit();
+    editArea.oninput = autoFit;
+    editArea.focus();
+    if (typeof editArea.setSelectionRange === "function") {
+      editArea.setSelectionRange(editArea.value.length, editArea.value.length);
+    }
+
+    const closeEditor = () => {
+      editorWrap.remove();
+      topRowEl.style.display = "";
+      bubbleEl.classList.remove(classes.editing);
+    };
+
+    const submitEdit = () => {
+      const check = canSubmitEditedPrompt(editArea.value, attachments);
+      if (!check.ok) {
+        if (typeof onInvalid === "function") onInvalid(check.reason || "Prompt tidak boleh kosong.");
+        editArea.focus();
+        return;
+      }
+      if (typeof onCommit === "function") onCommit(check.cleanText);
+    };
+
+    cancelBtn.onclick = closeEditor;
+    saveBtn.onclick = submitEdit;
+    editArea.onkeydown = (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey) {
+        ev.preventDefault();
+        submitEdit();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeEditor();
+      }
+    };
+
+    return { closeEditor, submitEdit };
+  }
+
   return {
     DEFAULT_ATTACHMENT_FALLBACK_PROMPT,
     sliceHistoryForEdit,
     canSubmitEditedPrompt,
     removeNodesFrom,
-    computeUserBubbleIndex
+    computeUserBubbleIndex,
+    mountInlinePromptEditor
   };
 });

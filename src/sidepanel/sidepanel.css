@@ -334,6 +334,110 @@ input:focus, select:focus {
   word-break: break-word;
 }
 
+.user-msg.editing {
+  width: 100%;
+  max-width: 96%;
+}
+
+.user-msg-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.user-msg-text {
+  flex: 1;
+  white-space: pre-wrap;
+}
+
+.user-msg-edit-btn {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.6;
+  transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.user-msg:hover .user-msg-edit-btn,
+.user-msg-edit-btn:focus-visible {
+  opacity: 1;
+}
+
+.user-msg-edit-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--btn-sec-hover);
+  border-color: var(--border-hover);
+}
+
+.user-msg-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.user-msg-edit-input {
+  width: 100%;
+  min-height: 52px;
+  max-height: 180px;
+  resize: vertical;
+  background-color: var(--bg-workspace);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+}
+
+.user-msg-edit-input:focus {
+  border-color: var(--btn-primary-bg);
+}
+
+.user-msg-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.user-msg-edit-cancel,
+.user-msg-edit-save {
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+}
+
+.user-msg-edit-cancel {
+  background-color: var(--btn-sec-bg);
+  color: var(--text-secondary);
+}
+
+.user-msg-edit-cancel:hover {
+  background-color: var(--btn-sec-hover);
+  color: var(--text-primary);
+}
+
+.user-msg-edit-save {
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border-color: var(--btn-primary-bg);
+}
+
+.user-msg-edit-save:hover {
+  background-color: var(--btn-primary-hover);
+}
+
 .gemini-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);

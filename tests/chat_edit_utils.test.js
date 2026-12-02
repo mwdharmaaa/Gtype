@@ -103,3 +103,98 @@ test("computeUserBubbleIndex returns 0-based index across user elements", () => 
   assert.equal(chatEdit.computeUserBubbleIndex([u0, u1, u2], {}), -1);
   assert.equal(chatEdit.computeUserBubbleIndex(null, u0), -1);
 });
+
+test("mountInlinePromptEditor handles edit commit, invalid empty text, and cancel cleanly", () => {
+  function makeEl(tag) {
+    const classes = new Set();
+    return {
+      tagName: tag.toUpperCase(),
+      className: "",
+      style: {},
+      children: [],
+      textContent: "",
+      value: "",
+      scrollHeight: 60,
+      ownerDocument: null,
+      parentNode: null,
+      nextSibling: null,
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); }
+      },
+      appendChild(child) {
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
+      insertBefore(child, ref) {
+        child.parentNode = this;
+        const i = this.children.indexOf(ref);
+        if (i >= 0) this.children.splice(i, 0, child);
+        else this.children.push(child);
+        return child;
+      },
+      remove() {
+        if (!this.parentNode) return;
+        const idx = this.parentNode.children.indexOf(this);
+        if (idx >= 0) this.parentNode.children.splice(idx, 1);
+      },
+      focus() {},
+      setSelectionRange() {}
+    };
+  }
+
+  const fakeDoc = { createElement: (t) => { const el = makeEl(t); el.ownerDocument = fakeDoc; return el; } };
+  const bubbleEl = fakeDoc.createElement("div");
+  const topRowEl = fakeDoc.createElement("div");
+  bubbleEl.appendChild(topRowEl);
+
+  const classes = {
+    editing: "editing",
+    editor: "user-msg-editor",
+    input: "user-msg-edit-input",
+    actions: "user-msg-edit-actions",
+    cancel: "user-msg-edit-cancel",
+    save: "user-msg-edit-save"
+  };
+
+  let invalidMsg = "";
+  let committed = "";
+  const handle = chatEdit.mountInlinePromptEditor({
+    bubbleEl,
+    topRowEl,
+    initialText: "Draft awal",
+    attachments: [],
+    classes,
+    onInvalid: (m) => { invalidMsg = m; },
+    onCommit: (t) => { committed = t; }
+  });
+
+  assert.ok(handle);
+  assert.equal(bubbleEl.classList.contains("editing"), true);
+  assert.equal(topRowEl.style.display, "none");
+
+  // Duplicate mount while already editing must be ignored
+  assert.equal(chatEdit.mountInlinePromptEditor({ bubbleEl, topRowEl, initialText: "x", classes }), null);
+
+  const editorWrap = bubbleEl.children[1];
+  const textarea = editorWrap.children[0];
+  assert.equal(textarea.value, "Draft awal");
+
+  // Empty prompt rejected
+  textarea.value = "   ";
+  handle.submitEdit();
+  assert.equal(invalidMsg, "Prompt tidak boleh kosong.");
+  assert.equal(committed, "");
+
+  // Enter submits trimmed text
+  textarea.value = "  Draft revisi baru  ";
+  textarea.onkeydown({ key: "Enter", shiftKey: false, preventDefault() {} });
+  assert.equal(committed, "Draft revisi baru");
+
+  // Escape cancels cleanly and restores top row
+  textarea.onkeydown({ key: "Escape", preventDefault() {} });
+  assert.equal(bubbleEl.classList.contains("editing"), false);
+  assert.equal(topRowEl.style.display, "");
+});

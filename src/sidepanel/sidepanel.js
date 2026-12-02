@@ -330,20 +330,38 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
 
   // Submit Prompt to Gemini (Multi-turn conversational or direct draft)
-  async function submitPrompt(promptText) {
+  async function submitPrompt(promptText, options = {}) {
     const rawText = String(promptText || "").trim();
-    const sentAttachments = [...pendingAttachments];
+    const overrideAttachments = Array.isArray(options?.attachments) ? options.attachments : null;
+    const sentAttachments = overrideAttachments ? [...overrideAttachments] : [...pendingAttachments];
+    const isFromEdit = options?.fromEdit === true;
     if (rawText.length === 0 && sentAttachments.length === 0) return;
     welcomeCard.style.display = "none";
 
     const cleanPrompt = rawText.length > 0 ? rawText : "Tolong analisis dan jelaskan isi lampiran berikut.";
 
-    // Render User Message Bubble + Attachment Badges
+    // Render User Message Bubble + Inline Edit Trigger + Attachment Badges
     const userMsg = document.createElement("div");
     userMsg.className = "user-msg";
+
+    const msgTopRow = document.createElement("div");
+    msgTopRow.className = "user-msg-top";
+
     const textNode = document.createElement("div");
+    textNode.className = "user-msg-text";
     textNode.textContent = cleanPrompt;
-    userMsg.appendChild(textNode);
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "user-msg-edit-btn";
+    editBtn.title = "Edit prompt";
+    editBtn.setAttribute("aria-label", "Edit prompt");
+    editBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+
+    msgTopRow.appendChild(textNode);
+    msgTopRow.appendChild(editBtn);
+    userMsg.appendChild(msgTopRow);
+
     if (sentAttachments.length > 0) {
       const attWrap = document.createElement("div");
       attWrap.className = "user-msg-attachments";
@@ -363,12 +381,43 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
       userMsg.appendChild(attWrap);
     }
+
+    editBtn.onclick = () => {
+      const chatEdit = globalThis.GTyipeChatEdit;
+      if (sendBtn.disabled || !chatEdit?.mountInlinePromptEditor) return;
+      chatEdit.mountInlinePromptEditor({
+        bubbleEl: userMsg,
+        topRowEl: msgTopRow,
+        initialText: cleanPrompt,
+        attachments: sentAttachments,
+        classes: {
+          editing: "editing",
+          editor: "user-msg-editor",
+          input: "user-msg-edit-input",
+          actions: "user-msg-edit-actions",
+          cancel: "user-msg-edit-cancel",
+          save: "user-msg-edit-save"
+        },
+        onInvalid: (msg) => {
+          footerStatus.textContent = msg;
+        },
+        onCommit: (nextPrompt) => {
+          const userOrdinal = chatEdit.computeUserBubbleIndex(messagesList.querySelectorAll(".user-msg"), userMsg);
+          conversationHistory = chatEdit.sliceHistoryForEdit(conversationHistory, userOrdinal).nextHistory;
+          chatEdit.removeNodesFrom(userMsg);
+          submitPrompt(nextPrompt, { attachments: sentAttachments, fromEdit: true });
+        }
+      });
+    };
+
     messagesList.appendChild(userMsg);
     userMsg.scrollIntoView({ behavior: "smooth" });
 
-    promptInput.value = "";
-    pendingAttachments = [];
-    renderPendingAttachments();
+    if (!isFromEdit) {
+      promptInput.value = "";
+      pendingAttachments = [];
+      renderPendingAttachments();
+    }
     const activeModeLabel = currentMode === "discuss" ? "Mendiskusikan" : "Menulis draf";
     footerStatus.textContent = `GTyipe sedang memproses (${activeModeLabel})...`;
     sendBtn.disabled = true;
