@@ -64,6 +64,14 @@
       return Boolean(getToolbarFormatter()?.isBoldActive());
     },
 
+    isListActive(listType = "numbered") {
+      return Boolean(getToolbarFormatter()?.isListActive?.(listType));
+    },
+
+    async exitActiveList(target = null, iframe = null) {
+      return Boolean(await getToolbarFormatter()?.exitActiveList?.(target, iframe));
+    },
+
     async setBold(shouldBeBold, target = null, iframe = null) {
       return getToolbarFormatter()?.setBold(shouldBeBold, target, iframe, this);
     },
@@ -444,6 +452,13 @@
         const tableSpec = this.parseMarkdownTable(block);
         const hInfo = this.parseLineHeading(block);
         const isTocLine = !tableSpec && (ctx.inTocBlock || this.isTableOfContentsLine(block));
+        const numberedMatch = !tableSpec && !hInfo.isHeading && !isTocLine ? block.match(/^\d+[.)]\s+(.*)$/) : null;
+        const bulletMatch = !tableSpec && !hInfo.isHeading && !isTocLine ? block.match(/^[-*•]\s+(.*)$/) : null;
+        const isListBlock = Boolean(numberedMatch || bulletMatch);
+
+        if (!isListBlock && (this.isListActive("numbered") || this.isListActive("bullet"))) {
+          await this.exitActiveList(target, iframe);
+        }
 
         if (this.shouldInsertChapterPageBreak(ctx, i, hInfo, block, isTocLine)) {
           await this.insertPageBreak(target, iframe);
@@ -530,11 +545,18 @@
           await this.setBold(false, target, iframe);
           this.applyAlignment("justify", target, iframe);
 
-          const isList = /^[-*•]\s+/.test(block) || /^\d+\.\s+/.test(block);
+          const isList = isListBlock;
           let textToType = block;
 
           if (textToType.startsWith("\t")) {
             textToType = textToType.replace(/^\t+/, "");
+          }
+
+          // Cegah nomor/bullet ganda jika Google Docs sudah otomatis melanjutkan daftar
+          if (numberedMatch && this.isListActive("numbered")) {
+            textToType = numberedMatch[1];
+          } else if (bulletMatch && this.isListActive("bullet")) {
+            textToType = bulletMatch[1];
           }
 
           // WAJIB 1x Tab pada awal paragraf baru jika bukan daftar poin
@@ -546,6 +568,9 @@
           await this.typeText(textToType, target, iframe);
 
           this.insertNewline(target, iframe);
+          if (isList && i + 1 < total) {
+            await new Promise((r) => setTimeout(r, 15));
+          }
 
           // Jika blok berikutnya adalah Sub-bab baru:
           // Tambahkan 1 baris kosong pemisah agar sub-bab TIDAK PERNAH MENYATU dengan teks paragraf sebelumnya!
@@ -555,6 +580,9 @@
             const nextHInfo = this.parseLineHeading(nextBlock);
             const isNextChapter = nextHInfo.isHeading && nextHInfo.level === 1 && !nextHInfo.isDocTitle;
             if (nextHInfo.isHeading && !this.isTableOfContentsLine(nextBlock) && !isNextChapter) {
+              if (isList) {
+                await this.exitActiveList(target, iframe);
+              }
               this.insertNewline(target, iframe);
             }
           }

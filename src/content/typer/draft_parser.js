@@ -118,6 +118,11 @@
     return { rows, cols, headers, data };
   }
 
+  function isListLine(line) {
+    if (!line || typeof line !== "string") return false;
+    return /^(?:[-*•]|\d+[.)])\s+/.test(line.trim());
+  }
+
   function isTableOfContentsLine(rawLine) {
     if (!rawLine || typeof rawLine !== "string") return false;
     if (rawLine.includes("\n") || rawLine.includes("|")) return false;
@@ -188,6 +193,9 @@
       if (isHeadingLine(line) || isTableOfContentsLine(line)) {
         flushBody();
         paragraphs.push(line);
+      } else if (isListLine(line)) {
+        flushBody();
+        currentBody.push(line);
       } else {
         currentBody.push(line);
       }
@@ -246,6 +254,7 @@
     isPipeTableRow,
     parseMarkdownTable,
     splitIntoParagraphs,
+    isListLine,
     isTableOfContentsLine,
     parseLineHeading
   };

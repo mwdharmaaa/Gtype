@@ -452,11 +452,80 @@
     }
   }
 
+  function getListButton(listType) {
+    if (listType === "numbered") {
+      return document.getElementById("numberedListButton") ||
+        document.querySelector("#numberedListButton, [aria-label*='Numbered list'], [aria-label*='Daftar bernomor'], [aria-label*='Daftar berangka']");
+    }
+    return document.getElementById("bulletedListButton") ||
+      document.querySelector("#bulletedListButton, [aria-label*='Bulleted list'], [aria-label*='Daftar berpoin'], [aria-label*='Daftar berbutir']");
+  }
+
+  function isButtonPressed(btn) {
+    if (!btn) return false;
+    const ariaPressed = btn.getAttribute?.("aria-pressed");
+    if (ariaPressed !== null && ariaPressed !== undefined) return ariaPressed === "true";
+    const ariaChecked = btn.getAttribute?.("aria-checked");
+    if (ariaChecked !== null && ariaChecked !== undefined) return ariaChecked === "true";
+    return Boolean(
+      btn.classList?.contains?.("goog-toolbar-button-checked") ||
+      btn.classList?.contains?.("docs-material-button-checked")
+    );
+  }
+
+  function isListActive(listType = "numbered") {
+    try {
+      return isButtonPressed(getListButton(listType));
+    } catch {
+      return false;
+    }
+  }
+
+  async function exitActiveList(target = null, iframe = null) {
+    let exited = false;
+    for (const type of ["numbered", "bullet"]) {
+      const btn = getListButton(type);
+      if (!isButtonPressed(btn)) continue;
+      triggerSingleMenuClick(btn);
+      if (isButtonPressed(btn) && typeof btn.click === "function") {
+        try { btn.click(); } catch {}
+      }
+      if (isButtonPressed(btn)) {
+        const tgt = target || getBridge()?.getEditorTarget();
+        if (tgt) {
+          const isNum = type === "numbered";
+          const payload = {
+            key: isNum ? "7" : "8",
+            code: isNum ? "Digit7" : "Digit8",
+            keyCode: isNum ? 55 : 56,
+            which: isNum ? 55 : 56,
+            ctrlKey: true,
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+            composed: true
+          };
+          try {
+            tgt.dispatchEvent(new KeyboardEvent("keydown", payload));
+            tgt.dispatchEvent(new KeyboardEvent("keyup", payload));
+          } catch {}
+        }
+      }
+      exited = true;
+    }
+    if (exited) {
+      getBridge()?.focusEditor();
+    }
+    return exited;
+  }
+
   return {
     clickElement,
     triggerSingleMenuClick,
     isBoldActive,
     setBold,
+    isListActive,
+    exitActiveList,
     getActualFontSize,
     setDirectFontSizeInput,
     sendFontStepShortcut,

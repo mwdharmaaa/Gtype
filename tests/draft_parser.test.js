@@ -80,3 +80,25 @@ test("DraftParser splits paragraphs, merges split BAB + uppercase title, and ext
   });
   assert.equal(parser.isTableOfContentsLine(units[3]), true);
 });
+
+test("DraftParser keeps numbered and bulleted list items as separate blocks even without blank lines", () => {
+  const input = [
+    "Ruang lingkup penelitian meliputi hal berikut:",
+    "1. Fokus kajian pada data kependudukan.",
+    "2. Pengamatan dilakukan satu semester.",
+    "3. Kurun waktu tiga bulan terakhir.",
+    "",
+    "- Poin pertama",
+    "- Poin kedua"
+  ].join("\n");
+
+  const units = parser.splitIntoParagraphs(input);
+  assert.deepEqual(units, [
+    "Ruang lingkup penelitian meliputi hal berikut:",
+    "1. Fokus kajian pada data kependudukan.",
+    "2. Pengamatan dilakukan satu semester.",
+    "3. Kurun waktu tiga bulan terakhir.",
+    "- Poin pertama",
+    "- Poin kedua"
+  ]);
+});
