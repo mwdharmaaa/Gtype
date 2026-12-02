@@ -41,10 +41,42 @@
       }
     },
 
+    getFullTextCollector() {
+      return window.GTyipeFullTextCollector ||
+        (typeof require === "function" ? require("./learner/full_text_collector.js") : null);
+    },
+
+    buildDocInfo(docTitle, cleanParagraphs, maxLength = 120000) {
+      const fullText = cleanParagraphs.join("\n\n").slice(0, maxLength);
+      const totalWords = fullText.trim() ? fullText.trim().split(/\s+/).length : 0;
+      const totalChars = fullText.length;
+
+      const outlineExtractor = window.GTyipeOutlineExtractor ||
+        (typeof require === "function" ? require("./learner/outline_extractor.js") : null);
+      const { outline, lastHeading, lastParagraphs, lastParagraphText, continuationHint } =
+        outlineExtractor ? outlineExtractor.extractOutlineAndHints(cleanParagraphs) : {
+          outline: [], lastHeading: "", lastParagraphs: [], lastParagraphText: "", continuationHint: ""
+        };
+
+      return {
+        docTitle,
+        fullText,
+        paragraphs: cleanParagraphs,
+        outline,
+        lastHeading,
+        lastParagraphs,
+        lastParagraphText,
+        continuationHint,
+        wordCount: totalWords,
+        paragraphCount: cleanParagraphs.length,
+        charCount: totalChars
+      };
+    },
+
     /**
      * Ekstraksi teks lengkap, outline, statistik, dan titik henti penulisan dokumen.
      */
-    extractFullDocument(maxLength = 50000) {
+    extractFullDocument(maxLength = 120000) {
       const docTitle = this.getDocTitle();
       const paragraphs = [];
 
@@ -112,7 +144,7 @@
       }
 
       // Bersihkan dan de-duplikasi paragraf yang berulang akibat rendering ganda
-      const cleanParagraphs = [];
+      let cleanParagraphs = [];
       for (let i = 0; i < paragraphs.length; i++) {
         const p = paragraphs[i];
         if (i === 0 || p !== paragraphs[i - 1]) {
@@ -120,30 +152,16 @@
         }
       }
 
-      const fullText = cleanParagraphs.join("\n\n").slice(0, maxLength);
-      const totalWords = fullText.trim() ? fullText.trim().split(/\s+/).length : 0;
-      const totalChars = fullText.length;
+      // 5. Jika halaman Canvas di luar viewport terdeteksi kosong, cek DOCS_modelChunk tersemat
+      const collector = this.getFullTextCollector();
+      if (collector?.hasUnrenderedCanvasPages?.(document)) {
+        const modelParas = collector.extractModelChunkParagraphs?.(document) || [];
+        if (modelParas.join("\n").length > cleanParagraphs.join("\n").length) {
+          cleanParagraphs = modelParas;
+        }
+      }
 
-      const outlineExtractor = window.GTyipeOutlineExtractor ||
-        (typeof require === "function" ? require("./learner/outline_extractor.js") : null);
-      const { outline, lastHeading, lastParagraphs, lastParagraphText, continuationHint } =
-        outlineExtractor ? outlineExtractor.extractOutlineAndHints(cleanParagraphs) : {
-          outline: [], lastHeading: "", lastParagraphs: [], lastParagraphText: "", continuationHint: ""
-        };
-
-      return {
-        docTitle,
-        fullText,
-        paragraphs: cleanParagraphs,
-        outline,
-        lastHeading,
-        lastParagraphs,
-        lastParagraphText,
-        continuationHint,
-        wordCount: totalWords,
-        paragraphCount: cleanParagraphs.length,
-        charCount: totalChars
-      };
+      return this.buildDocInfo(docTitle, cleanParagraphs, maxLength);
     },
 
     getTypographyDetector() {
@@ -210,17 +228,13 @@
       if (!auditor) {
         return { score: 100, scoreCategory: "Standar", totalIssues: 0, typographyIssues: [], puebiIssues: [], slopIssues: [], structureIssues: [], healthyHighlights: [], summary: "" };
       }
-      const doc = docInfo || this.extractFullDocument(50000);
+      const doc = docInfo || this.extractFullDocument(120000);
       const alignment = precomputed?.alignment || this.detectAlignment();
       const indentStyle = precomputed?.indentStyle || this.detectIndentStyle((doc.fullText || "").slice(0, 500));
       return auditor.auditDocumentHealth(doc, { alignment, indentStyle });
     },
 
-    /**
-     * Master function: Learn the page's complete typography, layout, and style profile.
-     */
-    learnPage() {
-      const docInfo = this.extractFullDocument(50000);
+    buildProfileFromDocInfo(docInfo) {
       const fontFamily = this.detectFontFamily();
       const fontSize = this.detectFontSize();
       const { margins, pageSize, isSkripsiMargin } = this.detectMarginsAndPage();
@@ -229,7 +243,6 @@
       const indentStyle = this.detectIndentStyle((docInfo.fullText || "").slice(0, 500));
       const { writingStyle, headingPattern, genreTag } = this.detectToneAndStructure(docInfo.fullText);
 
-      // Create human-friendly badge summary for UI
       const cleanAlign = alignment.includes("Justify") ? "Justify" : "Rata Kiri";
       const cleanSpacing = lineSpacing.split(" ")[0];
       const badgeText = `${fontFamily} ${fontSize} • Spasi ${cleanSpacing} • ${cleanAlign} • ${genreTag}`;
@@ -271,6 +284,32 @@
       this.cachedProfile = profile;
       window.__gtypePageProfile = profile;
       return profile;
+    },
+
+    /**
+     * Master function: Learn the page's complete typography, layout, and style profile.
+     */
+    learnPage() {
+      const docInfo = this.extractFullDocument(120000);
+      return this.buildProfileFromDocInfo(docInfo);
+    },
+
+    /**
+     * Asynchronous deep reader: sweeps virtualized Canvas pages when off-screen pages are unmounted.
+     */
+    async learnPageAsync(options = {}) {
+      const collector = this.getFullTextCollector();
+      let docInfo = this.extractFullDocument(120000);
+      if (collector?.hasUnrenderedCanvasPages?.(document) && collector?.sweepCanvasPagesAsync) {
+        const swept = await collector.sweepCanvasPagesAsync(document, {
+          onStep: options.onStep,
+          isHeaderOrFooter: (el) => this.isHeaderOrFooterElement(el)
+        });
+        if (swept.join("\n").length > docInfo.fullText.length) {
+          docInfo = this.buildDocInfo(docInfo.docTitle, swept, 120000);
+        }
+      }
+      return this.buildProfileFromDocInfo(docInfo);
     },
 
     /**

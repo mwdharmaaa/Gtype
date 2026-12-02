@@ -38,6 +38,7 @@ test -f src/content/docs_formatter.js || { echo "[x] Missing docs_formatter.js";
 test -f src/content/learner/style_auditor.js || { echo "[x] Missing style_auditor.js"; exit 1; }
 test -f src/content/learner/outline_extractor.js || { echo "[x] Missing outline_extractor.js"; exit 1; }
 test -f src/content/learner/typography_detector.js || { echo "[x] Missing typography_detector.js"; exit 1; }
+test -f src/content/learner/full_text_collector.js || { echo "[x] Missing full_text_collector.js"; exit 1; }
 test -f src/content/page_learner.js || { echo "[x] Missing page_learner.js"; exit 1; }
 test -f src/content/in_page_agent.css || { echo "[x] Missing in_page_agent.css"; exit 1; }
 test -f src/content/in_page_agent.js || { echo "[x] Missing in_page_agent.js"; exit 1; }

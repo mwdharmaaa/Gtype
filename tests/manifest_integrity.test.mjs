@@ -38,6 +38,7 @@ test("manifest.json, sidepanel.html, and content_scripts maintain valid paths an
   assert.ok(idx("src/content/learner/style_auditor.js") < idx("src/content/page_learner.js"));
   assert.ok(idx("src/content/learner/outline_extractor.js") < idx("src/content/page_learner.js"));
   assert.ok(idx("src/content/learner/typography_detector.js") < idx("src/content/page_learner.js"));
+  assert.ok(idx("src/content/learner/full_text_collector.js") < idx("src/content/page_learner.js"));
   assert.ok(idx("src/shared/response_parser.js") < idx("src/content/in_page_agent.js"));
 
   const sidepanelDir = path.dirname(path.join(ROOT, manifest.side_panel.default_path));

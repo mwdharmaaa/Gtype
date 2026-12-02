@@ -52,6 +52,17 @@
     }
 
     if (request.action === "GET_PAGE_PROFILE" || request.action === "LEARN_PAGE_FORMAT") {
+      if (request.collectFull && window.PageLearner?.learnPageAsync) {
+        window.PageLearner.learnPageAsync().then((profile) => {
+          sendResponse({ success: true, pageProfile: profile });
+        }).catch(() => {
+          sendResponse({
+            success: true,
+            pageProfile: window.PageLearner ? window.PageLearner.learnPage() : null
+          });
+        });
+        return true;
+      }
       const forceRefresh = Boolean(request.forceRefresh);
       const profile = window.PageLearner
         ? (forceRefresh ? window.PageLearner.learnPage() : window.PageLearner.getProfile())
