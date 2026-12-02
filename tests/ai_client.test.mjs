@@ -70,6 +70,21 @@ test("AIClient validates missing keys, strips unsupported systemInstruction on r
     assert.ok(multiCall.body.contents[0].parts[0].text.includes("BAB II TINJAUAN PUSTAKA"));
     assert.ok(multiCall.body.contents[0].parts[0].text.includes("BAB III METODOLOGI"));
 
+    await AIClient.generateChat(
+      { provider: "gemini", apiKey: "g-key", model: "gemini-3.5-flash" },
+      {
+        prompt: "Sesuai isinya, jadi daftar pustakanya cuma 2?",
+        mode: "chat",
+        pageProfile: {
+          docTitle: "Penelitian Yoghurt",
+          fullText: "Fermentasi yoghurt susu sapi.\nDAFTAR PUSTAKA\nA (2020)\nB (2021)"
+        }
+      }
+    );
+    const chatCall = calls[calls.length - 1];
+    assert.ok(chatCall.body.generationConfig.temperature <= 0.35);
+    assert.ok(chatCall.body.contents[0].parts[0].text.includes("Diskusi Tanya Jawab Murni"));
+
     const oai = await AIClient.generateChat(
       { provider: "openai", apiKey: "o-key", model: "gpt-4o" },
       { prompt: "Perbaiki kalimat", selectedContext: "Kalimat sumber" }

@@ -55,4 +55,13 @@ test("ResponseParser recovers truncated unclosed draft tags and heading-based fa
   assert.equal(res2.draftText.includes("Apakah Anda"), false);
   assert.ok(res2.discussionText.includes("Ini penjelasannya ya."));
   assert.ok(res2.discussionText.includes("Apakah Anda"));
+
+  const chatAnswerWithHeading = [
+    "DAFTAR PUSTAKA di dokumen yoghurt kamu memang cuma berisi 2 sumber:",
+    "1. Tamime (2007)",
+    "2. Widodo (2015)"
+  ].join("\n\n");
+  const resChat = parser.parseResponseDraft(chatAnswerWithHeading, { allowHeuristicDraft: false });
+  assert.equal(resChat.hasDraft, false, "Chat discussion mode must not hijack heading answers into a draft box");
+  assert.ok(resChat.discussionText.includes("Tamime (2007)"));
 });

@@ -32,7 +32,8 @@
     }).join("\n");
   }
 
-  function parseResponseDraft(rawText) {
+  function parseResponseDraft(rawText, options = {}) {
+    const allowHeuristicDraft = options?.allowHeuristicDraft !== false;
     if (!rawText || typeof rawText !== "string") {
       return {
         discussionText: "",
@@ -84,7 +85,7 @@
         .trim();
     }
 
-    const openMatch = textToProcess.match(/<{2,4}\s*DRAF[_\s]*DOKUMEN\s*>{2,4}/i);
+    const openMatch = allowHeuristicDraft ? textToProcess.match(/<{2,4}\s*DRAF[_\s]*DOKUMEN\s*>{2,4}/i) : null;
     if (openMatch) {
       const discussionHead = textToProcess.substring(0, openMatch.index).trim();
       const afterOpen = textToProcess.substring(openMatch.index + openMatch[0].length);
@@ -109,7 +110,7 @@
     }
 
     const headingRegex = /(?:^|\n+)(BAB\s+(?:[IVXLCDM]+|\d+)|DAFTAR\s+ISI|[A-Z0-9\s,:()\-]{15,}\n|\d+\.\d+\s+[A-Z])/i;
-    const closeMatch = textToProcess.match(/<{2,4}\s*AKHIR[_\s]*DRAF[_\s]*DOKUMEN\s*>{2,4}/i);
+    const closeMatch = allowHeuristicDraft ? textToProcess.match(/<{2,4}\s*AKHIR[_\s]*DRAF[_\s]*DOKUMEN\s*>{2,4}/i) : null;
     if (closeMatch) {
       const before = textToProcess.substring(0, closeMatch.index).trim();
       const after = textToProcess.substring(closeMatch.index + closeMatch[0].length).trim();
@@ -140,7 +141,7 @@
       };
     }
 
-    const headingMatch = textToProcess.match(headingRegex);
+    const headingMatch = allowHeuristicDraft ? textToProcess.match(headingRegex) : null;
     if (headingMatch && headingMatch.index !== undefined) {
       if (headingMatch.index === 0) {
         return {

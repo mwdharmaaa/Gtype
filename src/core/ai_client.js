@@ -241,6 +241,9 @@ export const AIClient = {
         contextPrefix += `[Titik Henti Terakhir Naskah: ${pageProfile.lastHeading}]\n\n`;
       }
     }
+    if (mode === "chat") {
+      contextPrefix += "[Mode Diskusi Tanya Jawab Murni: Jawab pertanyaan pengguna secara faktual dan akurat berdasarkan ISI DOKUMEN AKTIF; JANGAN membuat blok <<<DRAF_DOKUMEN>>> atau daftar pustaka palsu.]\n\n";
+    }
     if (Array.isArray(attachments) && attachments.length > 0) {
       const names = attachments.map((a) => `${a.name} (${a.mimeType})`).join(", ");
       contextPrefix += `[Lampiran Pengguna: ${attachments.length} file - ${names}. Baca dan analisis isi gambar/dokumen lampiran secara akurat; dilarang mengarang angka atau kutipan yang tidak ada di lampiran maupun dokumen.]\n\n`;
@@ -274,7 +277,9 @@ export const AIClient = {
         parts: currentParts
       });
 
-      const tempToUse = temperature !== undefined ? temperature : (mode === "discuss" ? 0.55 : 0.45);
+      const tempToUse = temperature !== undefined
+        ? temperature
+        : (mode === "chat" ? 0.25 : (mode === "discuss" ? 0.55 : 0.45));
 
       return this.executeGemini({
         apiKey,
@@ -303,7 +308,9 @@ export const AIClient = {
       : currentPromptText;
     messages.push({ role: "user", content: currentContent });
 
-    const tempToUse = temperature !== undefined ? temperature : (mode === "discuss" ? 0.4 : 0.2);
+    const tempToUse = temperature !== undefined
+      ? temperature
+      : (mode === "chat" ? 0.25 : (mode === "discuss" ? 0.4 : 0.2));
 
     return this.executeOpenAI({
       apiKey,

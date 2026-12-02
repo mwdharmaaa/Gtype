@@ -107,4 +107,7 @@ test("isWholeDocumentPrompt recognizes whole-doc humanize, paraphrase, and audit
   assert.equal(collector.isWholeDocumentPrompt("ini kok cuma bab 1? perbaiki keseluruhan", ""), true);
   assert.equal(collector.isWholeDocumentPrompt("Perbaiki bagian ini", "Teks yang diseleksi user"), false);
   assert.equal(collector.isWholeDocumentPrompt("Buatkan BAB II saja", ""), false);
+  assert.equal(collector.shouldScanDocumentForChat("sesuai isinya, jadi daftar pustakanya cuma 2?", "", true), true);
+  assert.equal(collector.shouldScanDocumentForChat("sesuai isinya?", "blok teks", true), false);
+  assert.equal(collector.shouldScanDocumentForChat("halo", "", false), false);
 });

@@ -45,9 +45,20 @@ test("PromptTemplates directives expose live format engineering and anti-slop pr
   assert.ok(discussDirective.includes("WHOLE-DOCUMENT REWRITE"));
   assert.ok(discussDirective.includes("SELURUH isi dokumen aktif"));
   assert.ok(discussDirective.includes("DILARANG KERAS berhenti hanya di BAB I"));
+  assert.ok(discussDirective.includes("ATURAN DETEKSI PERTANYAAN vs PENULISAN DRAF"));
   assert.ok(humanizePrompt.includes("SELURUH bagian dan semua bab"));
   assert.ok(discussDirective.includes("SATU BARIS"));
   assert.ok(discussDirective.includes("menuSearch"));
   assert.ok(discussDirective.includes("clickMenuPath"));
   assert.ok(discussDirective.includes("runAutonomousUi"));
+
+  const chatDirective = PromptTemplates.getSystemDirective("chat", {
+    docTitle: "Pembuatan Yoghurt Probiotik",
+    fullText: "Pembuatan yoghurt menggunakan bakteri Lactobacillus bulgaricus.\n\nDAFTAR PUSTAKA\nTamime (2007)\nWidodo (2015)"
+  });
+  assert.ok(chatDirective.includes("MODE DISKUSI TANYA JAWAB MURNI"));
+  assert.ok(chatDirective.includes("Pembuatan Yoghurt Probiotik"));
+  assert.ok(chatDirective.includes("Tamime (2007)"));
+  assert.ok(chatDirective.includes("DILARANG KERAS mengeluarkan blok <<<DRAF_DOKUMEN>>>"));
+  assert.equal(chatDirective.includes("Sugiyono"), false, "Chat mode must not inject unrelated sample bibliography names");
 });

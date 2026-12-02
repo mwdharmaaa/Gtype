@@ -142,6 +142,9 @@
     return collected;
   }
 
+  const DOC_REFERENCE_CHAT_RE =
+    /\b(isi(?:nya)?|dokumen|paper|skripsi|naskah|daftar\s+pustaka|referensi|kutipan|bab|kesimpulan|metode|berapa|kenapa|kok|mengapa|bagaimana|sesuai|cek|periksa|lihat|baca)\b/i;
+
   function isWholeDocumentPrompt(promptText, selectedText = "") {
     if (String(selectedText || "").trim().length > 0) return false;
     const clean = String(promptText || "").trim();
@@ -152,10 +155,19 @@
     return WHOLE_DOC_INTENT_RE.test(clean);
   }
 
+  function shouldScanDocumentForChat(promptText, selectedText = "", unrenderedPages = false) {
+    if (!unrenderedPages || String(selectedText || "").trim().length > 0) return false;
+    if (isWholeDocumentPrompt(promptText, selectedText)) return true;
+    const clean = String(promptText || "").trim();
+    if (!clean) return false;
+    return DOC_REFERENCE_CHAT_RE.test(clean) || (clean.includes("?") && clean.split(/\s+/).length >= 3);
+  }
+
   return {
     extractModelChunkParagraphs,
     hasUnrenderedCanvasPages,
     sweepCanvasPagesAsync,
-    isWholeDocumentPrompt
+    isWholeDocumentPrompt,
+    shouldScanDocumentForChat
   };
 });
