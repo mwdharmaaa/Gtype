@@ -423,6 +423,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     sendBtn.disabled = true;
 
     try {
+      if (!currentSelectionContext && /\b(seluruh|keseluruhan|semua\s+bab|humanize|anti-slop|tulis\s+ulang|parafrase|puebi|dokter\s+dokumen|analis\w*|audit|outline)\b/i.test(cleanPrompt)) {
+        footerStatus.textContent = "Memindai seluruh halaman dokumen...";
+        const fullProfile = await ActionHandlers.fetchPageProfile(true, true);
+        if (fullProfile) currentPageProfile = fullProfile;
+        footerStatus.textContent = `GTyipe sedang memproses (${activeModeLabel})...`;
+      }
+
       const responseText = await ActionHandlers.askGemini({
         prompt: cleanPrompt,
         history: conversationHistory,

@@ -288,15 +288,15 @@
                 <button type="button" class="gemini-chip-btn highlight" data-prompt="Ubah format dokumen ini menjadi standar skripsi: font Times New Roman 12pt, margin 4-4-3-3 cm, kertas A4, spasi 1.5, rata kanan-kiri">Format Skripsi (4-4-3-3)</button>
                 <button type="button" class="gemini-chip-btn highlight" data-prompt="Tambahkan penomoran halaman menggunakan fitur Google Docs di tengah bawah (footer), mulai dari angka 1, dan tampilkan di semua halaman">Nomor Halaman</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Sisipkan Daftar Isi native Google Docs dengan gaya dotted di posisi kursor sekarang">Daftar Isi Native</button>
-                <button type="button" class="gemini-chip-btn" data-prompt="Perbaiki semua kata tidak baku PUEBI di dokumen ini menggunakan findAndReplace dan hapus spasi berlebih antar-paragraf">Rapikan PUEBI & Spasi</button>
-                <button type="button" class="gemini-chip-btn" data-prompt="Tulis ulang bagian ini agar alami seperti tulisan manusia: hapus semua frasa klise AI, variasikan panjang kalimat, dan gunakan kata kerja konkret tanpa mengubah fakta inti">Humanize / Anti-Slop</button>
-                <button type="button" class="gemini-chip-btn" data-prompt="Analisis dokumen ini secara lengkap: judul, jenis font, ukuran, margin, spasi, struktur bab, dan ringkasan isi yang sudah tersedia.">Analisa Dokumen</button>
+                <button type="button" class="gemini-chip-btn" data-prompt="Perbaiki semua kata tidak baku PUEBI di seluruh isi dokumen ini menggunakan findAndReplace dan hapus spasi berlebih antar-paragraf">Rapikan PUEBI & Spasi</button>
+                <button type="button" class="gemini-chip-btn" data-prompt="Tulis ulang seluruh isi naskah dokumen aktif dari awal sampai akhir (mencakup semua bab dan subbab yang ada, bukan hanya BAB I; atau fokuskan ke teks yang sedang diseleksi jika ada seleksi) agar alami seperti tulisan peneliti manusia Indonesia: hapus semua frasa klise AI, variasikan panjang kalimat, gunakan kata kerja konkret tanpa mengubah fakta inti, serta pastikan judul bab memakai angka Romawi (BAB I, BAB II, dst.)">Humanize / Anti-Slop</button>
+                <button type="button" class="gemini-chip-btn" data-prompt="Analisis dokumen ini secara lengkap: judul, jenis font, ukuran, margin, spasi, struktur semua bab, dan ringkasan isi keseluruhan.">Analisa Dokumen</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Lanjutkan pengetikan naskah dokumen ini langsung dari titik henti terakhir. Tulis alinea selanjutnya secara berkesinambungan dan berbobot tanpa mengulang apa yang sudah ada.">Lanjutkan Naskah</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Tuliskan draf pembuka tentang urgensi topik ini">Draf Pembuka</button>
-                <button type="button" class="gemini-chip-btn" data-prompt="Koreksi salah ketik, tanda baca, dan tata bahasa PUEBI pada teks ini">Koreksi PUEBI</button>
-                <button type="button" class="gemini-chip-btn" data-prompt="Parafrase bagian ini menggunakan sudut pandang pasif formal">Parafrase Formal</button>
+                <button type="button" class="gemini-chip-btn" data-prompt="Koreksi salah ketik, tanda baca, dan tata bahasa PUEBI pada seluruh isi naskah dokumen aktif (semua bab dari awal sampai akhir, atau teks yang sedang diseleksi)">Koreksi PUEBI</button>
+                <button type="button" class="gemini-chip-btn" data-prompt="Parafrase seluruh isi naskah dokumen aktif (semua bab dari awal sampai akhir, atau teks yang sedang diseleksi) menggunakan sudut pandang pasif formal dan kohesi alami">Parafrase Formal</button>
                 <button type="button" class="gemini-chip-btn" data-prompt="Susun Daftar Isi lengkap dengan perataan dot leaders dan nomor halaman tanpa indentasi tab">Daftar Isi Rapi</button>
-                <button type="button" class="gemini-chip-btn" data-prompt="Kritisi argumen pada bagian ini dan temukan kelemahan logikanya">Kritik Argumen</button>
+                <button type="button" class="gemini-chip-btn" data-prompt="Kritisi argumen pada seluruh isi dokumen aktif (atau bagian yang diseleksi) dan temukan kelemahan logikanya">Kritik Argumen</button>
               </div>
 
               <div id="gemini-attachment-chips" class="gemini-attachment-chips" style="display: none;"></div>
@@ -1117,8 +1117,17 @@
     statusText.textContent = "Gemini sedang menganalisis dokumen & menyusun jawaban...";
 
     const selected = getSelectedDocText();
-    // Ambil profil dokumen terkini lewat cache 30 detik agar tidak memicu scan DOM berat di setiap chat
-    const profile = window.PageLearner ? window.PageLearner.getProfile() : activePageProfile;
+    const isWholeDocRequest = Boolean(window.GTyipeFullTextCollector?.isWholeDocumentPrompt?.(text, selected));
+    let profile = window.PageLearner ? window.PageLearner.getProfile() : activePageProfile;
+    if (isWholeDocRequest && window.PageLearner?.learnPageAsync) {
+      statusText.textContent = "Memindai seluruh halaman & bab dokumen...";
+      profile = await window.PageLearner.learnPageAsync({
+        onStep: (step, total) => {
+          statusText.textContent = `Memindai seluruh halaman dokumen (${step}/${total})...`;
+        }
+      });
+      statusText.textContent = "Gemini sedang menganalisis seluruh dokumen & menyusun jawaban...";
+    }
     activePageProfile = profile;
     updateLearnedPageProfile(false);
 

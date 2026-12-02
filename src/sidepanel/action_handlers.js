@@ -30,13 +30,14 @@ export const ActionHandlers = {
     }
   },
 
-  async fetchPageProfile(forceRefresh = false) {
+  async fetchPageProfile(forceRefresh = false, collectFull = false) {
     const tab = await this.getActiveTab();
     if (!tab?.id) return null;
     try {
       const res = await chrome.tabs.sendMessage(tab.id, {
         action: "GET_PAGE_PROFILE",
-        forceRefresh
+        forceRefresh,
+        collectFull
       });
       return res?.pageProfile || null;
     } catch {

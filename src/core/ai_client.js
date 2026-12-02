@@ -54,7 +54,7 @@ export const AIClient = {
           generationConfig: {
             temperature: parseFloat(temperature) || 0.35,
             topP: 0.95,
-            maxOutputTokens: 16384
+            maxOutputTokens: 32768
           }
         };
 
@@ -234,6 +234,9 @@ export const AIClient = {
       contextPrefix += `[Teks Dokumen yang Ditandai Pengguna]:\n"""\n${selectedContext.trim()}\n"""\n\n`;
     } else if (pageProfile && pageProfile.docTitle) {
       contextPrefix += `[Konteks Tab Google Docs Aktif: "${pageProfile.docTitle}" | Font: ${pageProfile.fontFamily} ${pageProfile.fontSize} | Spasi: ${pageProfile.lineSpacing} | Perataan: ${pageProfile.alignment} | Margin: ${pageProfile.margins}]\n`;
+      if (Array.isArray(pageProfile.outline) && pageProfile.outline.length > 0) {
+        contextPrefix += `[Struktur Bab Terdeteksi di Dokumen: ${pageProfile.outline.slice(0, 15).join(" | ")}]\n`;
+      }
       if (pageProfile.lastHeading) {
         contextPrefix += `[Titik Henti Terakhir Naskah: ${pageProfile.lastHeading}]\n\n`;
       }

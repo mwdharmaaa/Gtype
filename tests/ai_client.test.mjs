@@ -45,8 +45,30 @@ test("AIClient validates missing keys, strips unsupported systemInstruction on r
     );
     assert.equal(gem, "Gemini ok");
     assert.ok(calls[0].url.includes("gemini-3.8-pro"), "Deprecated pro model should upgrade to gemini-3.8-pro");
+    assert.ok(calls[0].body.generationConfig.maxOutputTokens >= 32768, "Output token limit must handle multi-chapter rewrites");
     assert.equal(calls[1].body.systemInstruction, undefined, "Fallback retry strips systemInstruction");
     assert.ok(calls[0].body.contents[1].parts[0].text.includes("Koi Paper"));
+
+    // Multi-chapter outline should be injected into active document turn context
+    await AIClient.generateChat(
+      { provider: "gemini", apiKey: "g-key", model: "gemini-3.5-flash" },
+      {
+        prompt: "Humanize seluruh dokumen",
+        mode: "discuss",
+        pageProfile: {
+          docTitle: "Skripsi Lengkap",
+          fontFamily: "Times New Roman",
+          fontSize: "12pt",
+          lineSpacing: "1.5",
+          alignment: "Justify",
+          margins: "4-4-3-3 cm",
+          outline: ["BAB I PENDAHULUAN", "BAB II TINJAUAN PUSTAKA", "BAB III METODOLOGI"]
+        }
+      }
+    );
+    const multiCall = calls[calls.length - 1];
+    assert.ok(multiCall.body.contents[0].parts[0].text.includes("BAB II TINJAUAN PUSTAKA"));
+    assert.ok(multiCall.body.contents[0].parts[0].text.includes("BAB III METODOLOGI"));
 
     const oai = await AIClient.generateChat(
       { provider: "openai", apiKey: "o-key", model: "gpt-4o" },

@@ -241,6 +241,13 @@ PROTOKOL KELANJUTAN PENGETIKAN (CONTINUATION PROTOCOL):
    - WAJIB tulis SEMUA bab yang diminta secara lengkap dan berurutan dari awal hingga akhir di dalam satu blok <<<DRAF_DOKUMEN>>> ... <<<AKHIR_DRAF_DOKUMEN>>>.
    - Dilarang berhenti setelah satu bab atau menunda bab berikutnya ke respon terpisah.
 
+PROTOKOL PENYUNTINGAN, PARAFRASE & HUMANISASI MENYELURUH (WHOLE-DOCUMENT REWRITE):
+1. Jika pengguna meminta menulis ulang, melakukan humanize / anti-slop, memparafrase, mengoreksi PUEBI, atau memperbaiki naskah TANPA menyeleksi bagian tertentu (atau menyebut "keseluruhan", "semua bab", "seluruh dokumen"):
+   - WAJIB proses SELURUH isi dokumen aktif secara tuntas dari paragraf awal hingga paragraf paling akhir, mencakup SEMUA bab dan subbab yang tercantum di ISI TEKS LENGKAP DOKUMEN AKTIF SAAT INI maupun Struktur Bab (misal BAB I, BAB II, BAB III, BAB IV, BAB V, hingga DAFTAR PUSTAKA bila ada).
+   - DILARANG KERAS berhenti hanya di BAB I, memotong sisa bab, atau mengganti bab lanjutan dengan ringkasan singkat seperti "[dilanjutkan...]".
+   - Gunakan penomoran bab angka Romawi kapital (BAB I, BAB II, BAB III, ...) dalam SATU BARIS (konversikan BAB 1/2/3 bila teks sumber memakai angka biasa).
+   - Bungkus seluruh hasil revisi lengkap di dalam satu blok <<<DRAF_DOKUMEN>>> ... <<<AKHIR_DRAF_DOKUMEN>>>.
+
 ATURAN KEBERSIHAN TEKS (MUTLAK):
 1. DILARANG KERAS MENGGUNAKAN SIMBOL MARKDOWN ASTERISK (* atau **). Google Docs tidak merender markdown asterisk.
 2. DILARANG MENGGUNAKAN EMOJI SAMA SEKALI. Tampilkan teks profesional, bersih, dan berwibawa.`;
@@ -289,7 +296,7 @@ ATURAN FORMAT PENULISAN (MUTLAK):
       casual: "Ubah nada bahasa teks berikut menjadi lebih luwes, mengalir, dan mudah dipahami tanpa kehilangan esensi pesan.",
       bulletize: "Ubah susunan teks berikut menjadi format poin-poin yang terstruktur rapi (gunakan simbol strip '-' untuk setiap poin).",
       puebi: "Perbaiki seluruh salah ketik, tanda baca, huruf kapital, dan tata bahasa sesuai kaidah baku PUEBI/KBBI.",
-      humanize: "Tulis ulang teks berikut agar alami seperti tulisan peneliti manusia Indonesia dan bebas dari gaya klise AI tanpa mengubah format maupun fakta intinya: hapus frasa filler seperti 'di era digital', 'tidak dapat dipungkiri', dan 'secara holistik'; hubungkan kalimat dan paragraf dengan transisi organis ('Adapun', 'Hal ini', 'Sejalan dengan', 'Lain halnya dengan', 'Mengingat bahwa'); pakai nada analisis realistis yang terukur ('cenderung', 'dimungkinkan karena'); leburkan rujukan ke dalam alur kalimat; variasikan panjang kalimat serta jaga ejaan baku PUEBI.",
+      humanize: "Tulis ulang teks berikut secara utuh dari awal hingga akhir (mencakup SELURUH bagian dan semua bab yang ada, tidak berhenti di satu bab saja) agar alami seperti tulisan peneliti manusia Indonesia dan bebas dari gaya klise AI tanpa mengubah format maupun fakta intinya: hapus frasa filler seperti 'di era digital', 'tidak dapat dipungkiri', dan 'secara holistik'; hubungkan kalimat dan paragraf dengan transisi organis ('Adapun', 'Hal ini', 'Sejalan dengan', 'Lain halnya dengan', 'Mengingat bahwa'); pakai nada analisis realistis yang terukur ('cenderung', 'dimungkinkan karena'); leburkan rujukan ke dalam alur kalimat; variasikan panjang kalimat serta jaga ejaan baku PUEBI.",
       dokter_dokumen: "Audit dan perbaiki secara menyeluruh teks berikut: seragamkan tipografi, koreksi seluruh kesalahan PUEBI dan ejaan tidak baku, hilangkan frasa klise AI, tata ulang kalimat menjadi efektif, dan pastikan setiap alinea baru diawali 1x Tab serta rata kanan-kiri (Justify).",
       daftar_isi: "Konversikan struktur bab, subbab, dan topik dokumen berikut menjadi DAFTAR ISI formal berstandar karya ilmiah lengkap dengan dot leaders rapi (....) dan alokasi nomor halaman Romawi/Arab.",
       daftar_pustaka: "Susun dan rapikan teks rujukan/referensi berikut menjadi DAFTAR PUSTAKA baku berstandar APA 7th Edition (atau standar ilmiah relevan) yang diurutkan secara alfabetis (A-Z) dengan format hanging indent.",

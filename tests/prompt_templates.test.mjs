@@ -42,6 +42,10 @@ test("PromptTemplates directives expose live format engineering and anti-slop pr
   assert.ok(discussDirective.includes("BAB I PENDAHULUAN"));
   assert.equal(discussDirective.includes("BAB 1 PENDAHULUAN"), false);
   assert.ok(discussDirective.includes("SEMUA bab yang diminta"));
+  assert.ok(discussDirective.includes("WHOLE-DOCUMENT REWRITE"));
+  assert.ok(discussDirective.includes("SELURUH isi dokumen aktif"));
+  assert.ok(discussDirective.includes("DILARANG KERAS berhenti hanya di BAB I"));
+  assert.ok(humanizePrompt.includes("SELURUH bagian dan semua bab"));
   assert.ok(discussDirective.includes("SATU BARIS"));
   assert.ok(discussDirective.includes("menuSearch"));
   assert.ok(discussDirective.includes("clickMenuPath"));
