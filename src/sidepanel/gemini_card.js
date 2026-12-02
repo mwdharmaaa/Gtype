@@ -12,10 +12,10 @@ function escapeHtml(str) {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-export function parseResponseDraft(rawText) {
+export function parseResponseDraft(rawText, options = {}) {
   const parser = globalThis.GTyipeResponseParser;
   if (parser && typeof parser.parseResponseDraft === "function") {
-    return parser.parseResponseDraft(rawText);
+    return parser.parseResponseDraft(rawText, options);
   }
   return {
     discussionText: typeof rawText === "string" ? rawText : "",
@@ -32,10 +32,11 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
   const card = document.createElement("div");
   card.className = "gemini-card";
 
-  const { discussionText, draftText, clarification, formatPlan, hasDraft, hasClarification, hasFormatActions } = parseResponseDraft(rawText);
+  const { discussionText, draftText, clarification, formatPlan, hasDraft, hasClarification, hasFormatActions } =
+    parseResponseDraft(rawText, { allowHeuristicDraft: mode !== "chat" });
   const modeBadgeText = hasFormatActions && !hasDraft
     ? "Rekayasa Format"
-    : (hasDraft ? "Draf Dokumen Siap" : (mode === "discuss" ? "Diskusi" : "Draf Dokumen"));
+    : (hasDraft ? "Draf Dokumen Siap" : (mode === "chat" ? "Diskusi Murni" : (mode === "discuss" ? "Diskusi" : "Draf Dokumen")));
 
   let formatPlanHtml = "";
   if (hasFormatActions && formatPlan) {

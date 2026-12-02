@@ -72,9 +72,9 @@
   // ==========================================================================
   // Helper: Parse AI Response for Discussion vs Clean Draft
   // ==========================================================================
-  function parseResponseDraft(rawText) {
+  function parseResponseDraft(rawText, options = {}) {
     if (window.GTyipeResponseParser?.parseResponseDraft) {
-      return window.GTyipeResponseParser.parseResponseDraft(rawText);
+      return window.GTyipeResponseParser.parseResponseDraft(rawText, options);
     }
     return {
       discussionText: typeof rawText === "string" ? rawText : "",
@@ -309,6 +309,10 @@
                     <span id="gemini-status-text">Siap membantu penulisan dokumen</span>
                   </div>
                   <div class="gemini-input-actions-right">
+                    <div class="gemini-mode-toggle" role="tablist" aria-label="Mode Asisten">
+                      <button type="button" id="gemini-mode-chat" class="gemini-mode-pill" data-mode="chat" title="Mode tanya jawab dan diskusi isi dokumen tanpa membuat draf otomatis">Mode Diskusi</button>
+                      <button type="button" id="gemini-mode-draft" class="gemini-mode-pill active" data-mode="discuss" title="Asisten penulisan draf dan rekayasa format Google Docs">Tulis & Format</button>
+                    </div>
                     <button type="button" id="gemini-attach-btn" class="gemini-attach-button" title="Lampirkan foto atau dokumen (PNG, JPG, PDF, DOCX, TXT, CSV)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
                         <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
@@ -383,17 +387,35 @@
   const attachChipsEl = document.getElementById("gemini-attachment-chips");
   const inputDropzone = document.getElementById("gemini-input-dropzone");
   const statusText = document.getElementById("gemini-status-text");
+  const btnModeChat = document.getElementById("gemini-mode-chat");
+  const btnModeDraft = document.getElementById("gemini-mode-draft");
 
   // ==========================================================================
   // State Management
   // ==========================================================================
   let isWindowOpen = false;
   let isSplitMode = false;
+  let overlayMode = "discuss"; // "chat" | "discuss"
   let activePageProfile = null;
   let chatHistory = []; // [{ role: "user" | "model", text: string, attachments?: array }]
   let recentPrompts = [];
   let pendingAttachments = [];
   let isTypingInProgress = false;
+
+  function setOverlayMode(mode) {
+    overlayMode = mode === "chat" ? "chat" : "discuss";
+    btnModeChat?.classList.toggle("active", overlayMode === "chat");
+    btnModeDraft?.classList.toggle("active", overlayMode === "discuss");
+    if (overlayMode === "chat") {
+      textareaInput.placeholder = "Diskusikan isi dokumen, tanya argumen, atau cek daftar pustaka (hanya diskusi)...";
+      statusText.textContent = "Mode Diskusi aktif: tanya jawab sesuai isi dokumen tanpa membuat draf.";
+    } else {
+      textareaInput.placeholder = "Tanya apa saja, minta draf bab, atau lampirkan foto/dokumen...";
+      statusText.textContent = "Mode Tulis & Format aktif. Siap menyusun draf dan memformat Docs.";
+    }
+  }
+  if (btnModeChat) btnModeChat.onclick = () => setOverlayMode("chat");
+  if (btnModeDraft) btnModeDraft.onclick = () => setOverlayMode("discuss");
 
   function renderPendingOverlayAttachments() {
     if (!attachChipsEl) return;
@@ -816,8 +838,9 @@
   // ==========================================================================
   // Render Assistant Message with Gemini Web Aesthetics & Super Action Button
   // ==========================================================================
-  function appendMessage(role, text, attachments = []) {
+  function appendMessage(role, text, attachments = [], msgOptions = {}) {
     if (welcomeContainer) welcomeContainer.style.display = "none";
+    const renderMode = msgOptions?.mode || overlayMode;
 
     const row = document.createElement("div");
     row.className = `gemini-msg-row ${role}`;
@@ -912,7 +935,8 @@
       const bubble = document.createElement("div");
       bubble.className = "gemini-msg-bubble assistant";
 
-      const { discussionText, draftText, clarification, formatPlan, hasDraft, hasClarification, hasFormatActions } = parseResponseDraft(text);
+      const { discussionText, draftText, clarification, formatPlan, hasDraft, hasClarification, hasFormatActions } =
+        parseResponseDraft(text, { allowHeuristicDraft: renderMode !== "chat" });
 
       if (hasFormatActions && formatPlan) {
         const describe = window.GTyipeFormatProtocol?.describeFormatAction || ((a) => a.type);
@@ -991,23 +1015,25 @@
 
       const targetDraftContent = hasDraft ? draftText : (discussionText || text);
 
-      // Super Action Toolbar
+      // Super Action Toolbar (only show typing/insert actions in draft/write mode or when an actual draft exists)
       const actionsEl = document.createElement("div");
       actionsEl.className = "gemini-actions-toolbar";
 
-      // 1. PRIMARY: Ketik Otomatis ke Docs
-      const btnType = document.createElement("button");
-      btnType.type = "button";
-      btnType.className = "gemini-action-btn-type";
-      btnType.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
-          <path d="M7 2v11h3v9l7-12h-4l4-8z"/>
-        </svg>
-        <span>Ketik Otomatis ke Docs</span>
-      `;
-      btnType.onclick = () => {
-        startTypingToDocs(targetDraftContent, "end", formatPlan);
-      };
+      if (renderMode !== "chat" || hasDraft) {
+        const btnType = document.createElement("button");
+        btnType.type = "button";
+        btnType.className = "gemini-action-btn-type";
+        btnType.innerHTML = `
+          <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
+            <path d="M7 2v11h3v9l7-12h-4l4-8z"/>
+          </svg>
+          <span>Ketik Otomatis ke Docs</span>
+        `;
+        btnType.onclick = () => {
+          startTypingToDocs(targetDraftContent, "end", formatPlan);
+        };
+        actionsEl.appendChild(btnType);
+      }
 
       // 2. SUB: Salin Teks
       const btnCopy = document.createElement("button");
@@ -1061,9 +1087,10 @@
         }
       };
 
-      actionsEl.appendChild(btnType);
       actionsEl.appendChild(btnCopy);
-      actionsEl.appendChild(btnInsert);
+      if (renderMode !== "chat" || hasDraft) {
+        actionsEl.appendChild(btnInsert);
+      }
       bubble.appendChild(actionsEl);
 
       row.appendChild(bubble);
@@ -1116,17 +1143,26 @@
     sendBtn.disabled = true;
     statusText.textContent = "Gemini sedang menganalisis dokumen & menyusun jawaban...";
 
+    const collector = window.GTyipeFullTextCollector;
+    const activeMode = options?.forceMode || overlayMode;
     const selected = getSelectedDocText();
-    const isWholeDocRequest = Boolean(window.GTyipeFullTextCollector?.isWholeDocumentPrompt?.(text, selected));
+    const hasUnrendered = Boolean(collector?.hasUnrenderedCanvasPages?.(document));
+    const shouldSweep = Boolean(
+      collector?.shouldScanDocumentForChat
+        ? collector.shouldScanDocumentForChat(text, selected, hasUnrendered)
+        : collector?.isWholeDocumentPrompt?.(text, selected)
+    );
     let profile = window.PageLearner ? window.PageLearner.getProfile() : activePageProfile;
-    if (isWholeDocRequest && window.PageLearner?.learnPageAsync) {
+    if (shouldSweep && window.PageLearner?.learnPageAsync) {
       statusText.textContent = "Memindai seluruh halaman & bab dokumen...";
       profile = await window.PageLearner.learnPageAsync({
         onStep: (step, total) => {
           statusText.textContent = `Memindai seluruh halaman dokumen (${step}/${total})...`;
         }
       });
-      statusText.textContent = "Gemini sedang menganalisis seluruh dokumen & menyusun jawaban...";
+      statusText.textContent = activeMode === "chat"
+        ? "Gemini sedang membaca seluruh dokumen & menjawab pertanyaanmu..."
+        : "Gemini sedang menganalisis seluruh dokumen & menyusun jawaban...";
     }
     activePageProfile = profile;
     updateLearnedPageProfile(false);
@@ -1154,7 +1190,7 @@
         type: "ASK_GEMINI",
         prompt: promptToSend,
         history: chatHistory.slice(0, -1),
-        mode: "discuss",
+        mode: activeMode,
         selectedContext: selected,
         pageProfile: profile,
         isContinuation,
@@ -1170,9 +1206,14 @@
 
         const reply = res.text;
         chatHistory.push({ role: "model", text: reply });
-        appendMessage("assistant", reply);
+        appendMessage("assistant", reply, [], { mode: activeMode });
 
-        const parsed = parseResponseDraft(reply);
+        if (activeMode === "chat") {
+          statusText.textContent = "Mode Diskusi: jawaban siap. Lanjutkan tanya jawab atau pindah ke 'Tulis & Format'.";
+          return;
+        }
+
+        const parsed = parseResponseDraft(reply, { allowHeuristicDraft: true });
         const hasImperativeFormatIntent = /\b(ubah|ganti|atur|set|terapkan|jadikan|rapikan|format|gasken|kalibrasi|perbaiki|bikin\w*|buat\w*|tambah\w*|sisipkan|pasang|hapus|hilangkan|klik|buka|pindah|next\s*page|nomor\s*halaman|halaman|font|times\s*new\s*roman|arial|margin|spasi|tabel)\b/i.test(text);
         if (parsed.hasFormatActions && parsed.formatPlan && !parsed.hasDraft && hasImperativeFormatIntent) {
           statusText.textContent = "Menerapkan rekayasa format secara otomatis ke Google Docs...";
@@ -1209,7 +1250,9 @@
   document.querySelectorAll(".gemini-chip-btn").forEach((chip) => {
     chip.onclick = () => {
       const p = chip.dataset.prompt;
-      if (p) submitPrompt(p);
+      if (!p) return;
+      const isAnalysisChip = /\b(analis|kritik|kritisi)\b/i.test(chip.textContent || "");
+      submitPrompt(p, isAnalysisChip ? {} : { forceMode: "discuss" });
     };
   });
 

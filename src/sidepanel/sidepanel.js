@@ -25,6 +25,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const docTitleLabel = document.getElementById("doc-title-label");
   const pageProfileSummary = document.getElementById("page-profile-summary");
   const relearnSidepanelBtn = document.getElementById("btn-relearn-sidepanel");
+  const btnModeChat = document.getElementById("btn-mode-chat");
   const btnModeDiscuss = document.getElementById("btn-mode-discuss");
   const btnModeWrite = document.getElementById("btn-mode-write");
   const docHealthScore = document.getElementById("doc-health-score");
@@ -143,19 +144,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Mode Navigation
   function setMode(mode) {
     currentMode = mode;
-    if (mode === "discuss") {
-      btnModeDiscuss.classList.add("active");
-      btnModeWrite.classList.remove("active");
-      promptInput.placeholder = "Ajak diskusi, tanya ide, atau minta saran penulisan...";
-      footerStatus.textContent = "Mode Diskusi aktif. GTyipe mengingat riwayat percakapan.";
+    btnModeChat?.classList.toggle("active", mode === "chat");
+    btnModeDiscuss?.classList.toggle("active", mode === "discuss");
+    btnModeWrite?.classList.toggle("active", mode === "write");
+    if (mode === "chat") {
+      promptInput.placeholder = "Tanya jawab isi dokumen atau diskusikan argumen (hanya diskusi)...";
+      footerStatus.textContent = "Mode Diskusi Murni aktif. GTyipe menjawab pertanyaan sesuai isi dokumen tanpa membuat draf.";
+    } else if (mode === "discuss") {
+      promptInput.placeholder = "Ajak diskusi, minta saran penulisan, atau buat draf...";
+      footerStatus.textContent = "Mode Asisten Draf aktif. GTyipe mengingat riwayat percakapan.";
     } else {
-      btnModeWrite.classList.add("active");
-      btnModeDiscuss.classList.remove("active");
       promptInput.placeholder = "Instruksikan draf yang ingin diketik ke dokumen...";
       footerStatus.textContent = "Mode Tulis Langsung aktif. Fokus pada pembuatan draf dokumen.";
     }
   }
 
+  if (btnModeChat) btnModeChat.onclick = () => setMode("chat");
   btnModeDiscuss.onclick = () => setMode("discuss");
   btnModeWrite.onclick = () => setMode("write");
 
@@ -418,12 +422,14 @@ document.addEventListener("DOMContentLoaded", async () => {
       pendingAttachments = [];
       renderPendingAttachments();
     }
-    const activeModeLabel = currentMode === "discuss" ? "Mendiskusikan" : "Menulis draf";
+    const activeModeLabel = currentMode === "chat"
+      ? "Berdiskusi"
+      : (currentMode === "discuss" ? "Mendiskusikan" : "Menulis draf");
     footerStatus.textContent = `GTyipe sedang memproses (${activeModeLabel})...`;
     sendBtn.disabled = true;
 
     try {
-      if (!currentSelectionContext && /\b(seluruh|keseluruhan|semua\s+bab|humanize|anti-slop|tulis\s+ulang|parafrase|puebi|dokter\s+dokumen|analis\w*|audit|outline)\b/i.test(cleanPrompt)) {
+      if (!currentSelectionContext && /\b(seluruh|keseluruhan|semua\s+bab|humanize|anti-slop|tulis\s+ulang|parafrase|puebi|dokter\s+dokumen|analis\w*|audit|outline|daftar\s+pustaka|referensi|isi(?:nya)?|kenapa|berapa|bagaimana|sesuai)\b/i.test(cleanPrompt)) {
         footerStatus.textContent = "Memindai seluruh halaman dokumen...";
         const fullProfile = await ActionHandlers.fetchPageProfile(true, true);
         if (fullProfile) currentPageProfile = fullProfile;
