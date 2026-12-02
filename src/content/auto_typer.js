@@ -43,6 +43,7 @@
     currentFontSize: null,
     currentBold: null,
     currentAlign: null,
+    currentHeadingStyle: 0,
 
     getEditorIframe() {
       return getEditorBridge()?.getEditorIframe() || null;
@@ -97,6 +98,7 @@
     },
 
     async calibrateTo12(target = null, iframe = null) {
+      await this.applyParagraphStyle(0, target, iframe);
       return getToolbarFormatter()?.calibrateTo12(target, iframe, this) ?? 12;
     },
 
@@ -127,6 +129,20 @@
 
     applyHeading(level = 0, target = null) {
       return Boolean(getToolbarFormatter()?.applyHeading(level, target));
+    },
+
+    isParagraphHeadingActive() {
+      return Boolean(getToolbarFormatter()?.isParagraphHeadingActive?.());
+    },
+
+    async applyParagraphStyle(styleLevel = 0, target = null, iframe = null) {
+      const fn = getToolbarFormatter()?.applyParagraphStyle;
+      if (typeof fn === "function") {
+        return Boolean(await fn(styleLevel, target, iframe, this));
+      }
+      const lvl = styleLevel === "title" ? 1 : (parseInt(styleLevel, 10) || 0);
+      this.currentHeadingStyle = styleLevel;
+      return this.applyHeading(lvl, target);
     },
 
     insertNewline(target = null, iframe = null) {
@@ -479,13 +495,15 @@
           this.applyAlignment("justify", target, iframe);
         } else if (hInfo.isHeading && !isTocLine) {
           // ========================================================
-          // EKSEKUSI FORMAT JUDUL (HEADINGS):
-          // - Judul Dokumen Utama: 16 pt, BOLD, Center + 1 BARIS KOSONG PEMISAH
-          // - Judul Bab (BAB 1 / KATA PENGANTAR): 14 pt, BOLD, Center + 1 BARIS KOSONG PEMISAH
-          // - Sub-judul (1.1): 12 pt, BOLD, Left + 1 BARIS KOSONG PEMISAH
-          // - Sub-sub-judul (1.1.1): 12 pt, BOLD, Left + 1 BARIS KOSONG PEMISAH
-          // ATURAN MUTLAK: DILARANG MENYATU DENGAN TEKS DI SEKITARNYA!
+          // EKSEKUSI FORMAT JUDUL (HEADINGS & OUTLINE DOCS):
+          // - Judul Dokumen Utama: Title (16 pt, BOLD, Center)
+          // - Judul Bab / Bagian Utama: Heading 1 (14 pt, BOLD, Center)
+          // - Sub-judul (1.1): Heading 2 (12 pt, BOLD, Left)
+          // - Sub-sub-judul (1.1.1): Heading 3 (12 pt, BOLD, Left)
+          // ATURAN MUTLAK: Judul WAJIB terpisah ke paragraf sendiri dan langsung di-reset ke Normal text (0) setelah Enter!
           // ========================================================
+          const headingStyle = hInfo.isDocTitle ? "title" : Math.max(1, Math.min(3, hInfo.level || 1));
+          await this.applyParagraphStyle(headingStyle, target, iframe);
           await this.changeFontSize(hInfo.fontSize, target, iframe);
           await this.setBold(true, target, iframe);
           this.applyAlignment(hInfo.align || "center", target, iframe);
@@ -493,18 +511,24 @@
           // Ketik teks judul ke Google Docs
           await this.typeText(hInfo.text, target, iframe);
 
-          // Selesaikan baris judul (Enter 1)
+          // Selesaikan baris judul (Enter 1), lalu paksa kembali ke Normal text agar judul tidak pernah menyatu dengan isi
           this.insertNewline(target, iframe);
+          await this.applyParagraphStyle(0, target, iframe);
 
-          // WAJIB: Masukkan 1 baris kosong pemisah (Enter 2)
-          // Menjamin Judul Utama, Judul Bab, dan Sub-bab TIDAK PERNAH MENYATU dengan teks di bawahnya!
+          // WAJIB: Masukkan 1 baris kosong pemisah (Enter 2) dalam kondisi Normal text
           this.insertNewline(target, iframe);
+          if (this.isParagraphHeadingActive()) {
+            await this.applyParagraphStyle(0, target, iframe);
+          }
 
           // Kembalikan ke standar teks isi (12 pt, unbold, Justified)
           await this.changeFontSize(12, target, iframe);
           await this.setBold(false, target, iframe);
           this.applyAlignment("justify", target, iframe);
         } else if (isTocLine) {
+          if (this.currentHeadingStyle !== 0 || this.isParagraphHeadingActive()) {
+            await this.applyParagraphStyle(0, target, iframe);
+          }
           // ========================================================
           // EKSEKUSI BARIS DAFTAR ISI (TABLE OF CONTENTS)
           // Header Daftar Isi: 14 pt BOLD, Center
@@ -534,6 +558,10 @@
           await this.setBold(false, target, iframe);
           this.applyAlignment("justify", target, iframe);
         } else {
+          // Pastikan isi dokumen / daftar SELALU memakai gaya Normal text (bukan gaya Heading)
+          if (this.currentHeadingStyle !== 0 || this.isParagraphHeadingActive()) {
+            await this.applyParagraphStyle(0, target, iframe);
+          }
           // ========================================================
           // EKSEKUSI PARAGRAF BIASA / ISI DOKUMEN:
           // - Ukuran font: 12 pt

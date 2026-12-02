@@ -344,6 +344,120 @@
     }
   }
 
+  function getHeadingStyleSelect() {
+    try {
+      return document.getElementById("headingStyleSelect") ||
+        document.querySelector("#headingStyleSelect, [aria-label*='Styles'], [aria-label*='Gaya paragraf'], [aria-label*='Gaya teks']");
+    } catch {
+      return null;
+    }
+  }
+
+  function getCurrentParagraphStyleLabel() {
+    const btn = getHeadingStyleSelect();
+    if (!btn) return "";
+    return String(btn.textContent || btn.getAttribute?.("aria-label") || "").trim();
+  }
+
+  function styleMatchesTarget(label, styleKey) {
+    if (!label) return false;
+    if (styleKey === "title") {
+      return /\b(?:title|judul)\b/i.test(label) && !/\b(?:heading|judul)\s*\d\b/i.test(label) && !/\bsubtitle|subjudul\b/i.test(label);
+    }
+    if (styleKey === 0) {
+      return /\b(?:normal\s*text|teks\s*normal)\b/i.test(label);
+    }
+    return new RegExp(`\\b(?:heading|judul)\\s*${styleKey}\\b`, "i").test(label);
+  }
+
+  function isParagraphHeadingActive() {
+    const label = getCurrentParagraphStyleLabel();
+    if (!label) return false;
+    if (/\b(?:normal\s*text|teks\s*normal)\b/i.test(label)) return false;
+    return /\b(?:title|subtitle|subjudul|heading\s*[1-6]|judul(?:\s*[1-6])?)\b/i.test(label);
+  }
+
+  async function selectHeadingStyleFromMenu(styleKey) {
+    const styleBtn = getHeadingStyleSelect();
+    if (!styleBtn) return false;
+
+    const findVisibleStyleItem = (patternFn, excludeEl = null) => {
+      const items = document.querySelectorAll(".goog-menuitem, [role='menuitem'], [role='option']");
+      for (const item of items) {
+        if (!item || item === excludeEl) continue;
+        try {
+          const st = root.getComputedStyle ? root.getComputedStyle(item) : item.style;
+          if (st && (st.display === "none" || st.visibility === "hidden")) continue;
+        } catch {}
+        const txt = String(item.textContent || item.innerText || item.getAttribute?.("aria-label") || "").trim();
+        if (txt && patternFn(txt)) return item;
+      }
+      return null;
+    };
+
+    const waitForStyleItem = async (patternFn, maxMs = 350, excludeEl = null) => {
+      const start = Date.now();
+      while (Date.now() - start <= maxMs) {
+        const found = findVisibleStyleItem(patternFn, excludeEl);
+        if (found) return found;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      return null;
+    };
+
+    triggerSingleMenuClick(styleBtn);
+    const mainItem = await waitForStyleItem((txt) => styleMatchesTarget(txt, styleKey), 350);
+    if (!mainItem) {
+      try {
+        const esc = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true };
+        styleBtn.dispatchEvent(new KeyboardEvent("keydown", esc));
+      } catch {}
+      return false;
+    }
+
+    try {
+      const rect = mainItem.getBoundingClientRect ? mainItem.getBoundingClientRect() : { left: 10, top: 10, width: 60, height: 20 };
+      const mOpts = { bubbles: true, cancelable: true, view: root, clientX: rect.left + 10, clientY: rect.top + 8 };
+      mainItem.dispatchEvent(new MouseEvent("mouseenter", mOpts));
+      mainItem.dispatchEvent(new MouseEvent("mouseover", mOpts));
+      mainItem.dispatchEvent(new MouseEvent("mousemove", mOpts));
+    } catch {}
+
+    const subItem = mainItem.getAttribute?.("aria-haspopup") === "true"
+      ? await waitForStyleItem((txt) => /^(?:apply|terapkan)\b/i.test(txt), 180, mainItem)
+      : null;
+
+    if (subItem) {
+      triggerSingleMenuClick(subItem);
+    } else {
+      triggerSingleMenuClick(mainItem);
+    }
+    await new Promise((r) => setTimeout(r, 15));
+    return true;
+  }
+
+  async function applyParagraphStyle(styleLevel = 0, target = null, iframe = null, state = {}) {
+    const raw = String(styleLevel ?? 0).trim().toLowerCase();
+    const styleKey = raw === "title" ? "title" : Math.max(0, Math.min(6, parseInt(raw, 10) || 0));
+
+    if (styleKey !== "title") {
+      applyHeading(styleKey, target);
+    }
+
+    const styleBtn = getHeadingStyleSelect();
+    if (styleBtn && !styleMatchesTarget(getCurrentParagraphStyleLabel(), styleKey)) {
+      await selectHeadingStyleFromMenu(styleKey);
+    }
+
+    // Reset typography caches so exact thesis font/size/bold/alignment are re-applied cleanly
+    state.currentFontSize = null;
+    state.currentBold = null;
+    state.currentAlign = null;
+    state.currentHeadingStyle = styleKey;
+    getBridge()?.focusEditor();
+    return true;
+  }
+
   async function insertPageBreak(target = null, iframe = null) {
     const bridge = getBridge();
     let driverAttempted = false;
@@ -535,6 +649,8 @@
     applyAlignment,
     dismissSpellPopup,
     applyHeading,
+    isParagraphHeadingActive,
+    applyParagraphStyle,
     insertPageBreak
   };
 });

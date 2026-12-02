@@ -129,6 +129,10 @@
 
   async function setHeading({ level, scope = "current" }) {
     maybeSelectScope(scope);
+    if (root.AutoTyper?.applyParagraphStyle) {
+      await root.AutoTyper.applyParagraphStyle(level);
+      return { success: true };
+    }
     if (root.AutoTyper?.applyHeading) {
       root.AutoTyper.applyHeading(level);
       return { success: true };

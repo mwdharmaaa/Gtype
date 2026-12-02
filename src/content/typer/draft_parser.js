@@ -80,9 +80,9 @@
     if (/^\[(?:JUDUL_\d|H\d|JUDUL_DOKUMEN|TITLE|JUDUL_UTAMA|SUBJUDUL)\]/i.test(trimmed)) return true;
     if (isChapterHeadingText(trimmed)) return true;
     if (/^(?:DAFTAR\s+ISI|DAFTAR\s+PUSTAKA|KATA\s+PENGANTAR|ABSTRAK|RINGKASAN|DAFTAR\s+TABEL|DAFTAR\s+GAMBAR|LAMPIRAN)$/i.test(trimmed)) return true;
-    if (/^\d+\.\d+\.?\s+[A-Z]/.test(trimmed)) return true;
-    if (/^\d+\.\d+\.\d+\.?\s+[A-Z]/.test(trimmed)) return true;
-    if (/^[a-z]\.\s+[A-Z]/.test(trimmed)) return true;
+    if (trimmed.length <= 120 && /^\d+\.\d+\.?\s+[A-Z]/.test(trimmed)) return true;
+    if (trimmed.length <= 120 && /^\d+\.\d+\.\d+\.?\s+[A-Z]/.test(trimmed)) return true;
+    if (trimmed.length <= 100 && /^[a-z]\.\s+[A-Z]/.test(trimmed) && !/[.!?]\s+[A-Z]/.test(trimmed)) return true;
     if (/^[A-Z0-9\s,:()\-'"\/]{15,}$/.test(trimmed) && !/[a-z]/.test(trimmed) && !/\.\s*$/.test(trimmed)) return true;
 
     return false;
@@ -236,11 +236,11 @@
       return { level: 1, isDocTitle: false, isHeading: true, fontSize: 14, isBold: true, align: "center", text };
     }
 
-    if (isExplicitSub || /^\d+\.\d+\.?\s+[A-Z]/.test(text)) {
+    if (isExplicitSub || (text.length <= 120 && /^\d+\.\d+\.?\s+[A-Z]/.test(text))) {
       return { level: 2, isHeading: true, fontSize: 12, isBold: true, align: "left", text };
     }
 
-    if (isExplicitSubSub || /^\d+\.\d+\.\d+\.?\s+[A-Z]/.test(text) || /^[a-z]\.\s+[A-Z]/.test(text)) {
+    if (isExplicitSubSub || (text.length <= 120 && /^\d+\.\d+\.\d+\.?\s+[A-Z]/.test(text)) || (text.length <= 100 && /^[a-z]\.\s+[A-Z]/.test(text) && !/[.!?]\s+[A-Z]/.test(text))) {
       return { level: 3, isHeading: true, fontSize: 12, isBold: true, align: "left", text };
     }
 
