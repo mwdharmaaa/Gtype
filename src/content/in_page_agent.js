@@ -151,7 +151,11 @@
                 <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
               </svg>
               <span class="gemini-brand-title">Gemini</span>
-              <span class="gemini-model-badge">Gemini 2.5 Pro</span>
+              <select id="gemini-model-select" class="gemini-model-select" aria-label="Pilih model Gemini" title="Ganti model AI Gemini">
+                <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                <option value="gemini-3.8-pro">Gemini 3.8 Pro</option>
+                <option value="gemini-3.8-flash-lite">Gemini 3.8 Flash Lite</option>
+              </select>
             </div>
           </div>
 
@@ -389,6 +393,7 @@
   const statusText = document.getElementById("gemini-status-text");
   const btnModeChat = document.getElementById("gemini-mode-chat");
   const btnModeDraft = document.getElementById("gemini-mode-draft");
+  const modelSelect = document.getElementById("gemini-model-select");
 
   // ==========================================================================
   // State Management
@@ -1191,6 +1196,7 @@
         prompt: promptToSend,
         history: chatHistory.slice(0, -1),
         mode: activeMode,
+        model: modelSelect?.value || "gemini-3.8-flash",
         selectedContext: selected,
         pageProfile: profile,
         isContinuation,
@@ -1281,8 +1287,46 @@
     statusText.textContent = "Seluruh riwayat chat telah dibersihkan.";
   };
 
+  function syncActiveModelSelect() {
+    if (!modelSelect || typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return;
+    try {
+      chrome.runtime.sendMessage({ type: "GET_SETTINGS" }, (res) => {
+        if (chrome.runtime.lastError || !res?.success || !res.settings?.model) return;
+        const m = res.settings.model;
+        if (Array.from(modelSelect.options).some((o) => o.value === m)) {
+          modelSelect.value = m;
+        }
+      });
+    } catch {}
+  }
+
+  if (modelSelect) {
+    modelSelect.onchange = () => {
+      const nextModel = modelSelect.value;
+      const label = modelSelect.options[modelSelect.selectedIndex]?.text || nextModel;
+      statusText.textContent = `Model aktif diubah ke ${label}.`;
+      if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { model: nextModel } }, () => {
+          void chrome.runtime.lastError;
+        });
+      }
+    };
+  }
+
+  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.model?.newValue && modelSelect) {
+        const m = changes.model.newValue;
+        if (Array.from(modelSelect.options).some((o) => o.value === m)) {
+          modelSelect.value = m;
+        }
+      }
+    });
+  }
+
   // Initial Profiling on Load
   setTimeout(() => {
+    syncActiveModelSelect();
     updateHeaderDocInfo();
     updateLearnedPageProfile(false);
   }, 1000);

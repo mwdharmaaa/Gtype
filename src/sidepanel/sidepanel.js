@@ -166,8 +166,17 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Load Settings
   const settings = await StorageService.getSettings();
   document.getElementById("setting-apikey").value = settings.apiKey || "";
-  document.getElementById("setting-model").value = settings.model || "gemini-3.5-flash";
+  document.getElementById("setting-model").value = settings.model || "gemini-3.8-flash";
   document.getElementById("setting-speed").value = settings.speed !== undefined ? String(settings.speed) : "0";
+
+  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.model?.newValue) {
+        const sel = document.getElementById("setting-model");
+        if (sel) sel.value = changes.model.newValue;
+      }
+    });
+  }
 
   openSettingsBtn.onclick = () => settingsDrawer.style.display = "flex";
   closeSettingsBtn.onclick = () => settingsDrawer.style.display = "none";

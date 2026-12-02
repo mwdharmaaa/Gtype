@@ -268,14 +268,28 @@
   letter-spacing: -0.2px;
 }
 
-.gemini-model-badge {
-  background-color: #1e1f20;
-  border: 1px solid #3c4043;
-  color: #8ab4f8;
+.gemini-model-badge,
+.gemini-model-select {
+  background-color: #282a2c;
+  border: 1px solid #5f6368;
+  color: #ffffff;
   font-size: 11px;
   font-weight: 500;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+}
+
+.gemini-model-select:hover,
+.gemini-model-select:focus {
+  background-color: #3c4043;
+  border-color: #8e9196;
+}
+
+.gemini-model-select option {
+  background-color: #1e1f20;
+  color: #ffffff;
 }
 
 .gemini-header-center {
