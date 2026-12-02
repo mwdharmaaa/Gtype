@@ -594,6 +594,110 @@
   word-break: break-word;
 }
 
+.gemini-msg-bubble.user.editing {
+  width: 100%;
+  max-width: 92%;
+}
+
+.gemini-user-msg-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.gemini-user-msg-text {
+  flex: 1;
+  white-space: pre-wrap;
+}
+
+.gemini-msg-edit-btn {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #9aa0a6;
+  cursor: pointer;
+  padding: 3px 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.65;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.gemini-msg-bubble.user:hover .gemini-msg-edit-btn,
+.gemini-msg-edit-btn:focus-visible {
+  opacity: 1;
+}
+
+.gemini-msg-edit-btn:hover {
+  color: #f1f3f4;
+  background-color: #3c4043;
+  border-color: #5f6368;
+}
+
+.gemini-user-msg-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.gemini-user-msg-edit-input {
+  width: 100%;
+  min-height: 58px;
+  max-height: 180px;
+  resize: vertical;
+  background-color: #131314;
+  color: #f1f3f4;
+  border: 1px solid #5f6368;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+}
+
+.gemini-user-msg-edit-input:focus {
+  border-color: #8ab4f8;
+}
+
+.gemini-user-msg-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.gemini-user-msg-edit-cancel,
+.gemini-user-msg-edit-save {
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid #3c4043;
+}
+
+.gemini-user-msg-edit-cancel {
+  background-color: #1e1f20;
+  color: #e3e3e3;
+}
+
+.gemini-user-msg-edit-cancel:hover {
+  background-color: #333537;
+}
+
+.gemini-user-msg-edit-save {
+  background-color: #8ab4f8;
+  color: #131314;
+  border-color: #8ab4f8;
+}
+
+.gemini-user-msg-edit-save:hover {
+  background-color: #aecbfa;
+}
+
 /* Assistant Message */
 .gemini-msg-row.assistant {
   display: flex;

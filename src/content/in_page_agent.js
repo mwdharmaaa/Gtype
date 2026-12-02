@@ -823,15 +823,32 @@
     row.className = `gemini-msg-row ${role}`;
 
     if (role === "user") {
+      const savedAttachments = Array.isArray(attachments) ? [...attachments] : [];
       const bubble = document.createElement("div");
       bubble.className = "gemini-msg-bubble user";
+
+      const msgTopRow = document.createElement("div");
+      msgTopRow.className = "gemini-user-msg-top";
+
       const txtEl = document.createElement("div");
+      txtEl.className = "gemini-user-msg-text";
       txtEl.textContent = text;
-      bubble.appendChild(txtEl);
-      if (Array.isArray(attachments) && attachments.length > 0) {
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "gemini-msg-edit-btn";
+      editBtn.title = "Edit prompt";
+      editBtn.setAttribute("aria-label", "Edit prompt");
+      editBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+
+      msgTopRow.appendChild(txtEl);
+      msgTopRow.appendChild(editBtn);
+      bubble.appendChild(msgTopRow);
+
+      if (savedAttachments.length > 0) {
         const attWrap = document.createElement("div");
         attWrap.className = "gemini-msg-attachments";
-        for (const att of attachments) {
+        for (const att of savedAttachments) {
           if (att.kind === "inline" && att.mimeType?.startsWith("image/") && att.data) {
             const img = document.createElement("img");
             img.className = "gemini-msg-att-img";
@@ -847,6 +864,38 @@
         }
         bubble.appendChild(attWrap);
       }
+
+      editBtn.onclick = () => {
+        const chatEdit = window.GTyipeChatEdit;
+        if (sendBtn.disabled || !chatEdit?.mountInlinePromptEditor) return;
+        chatEdit.mountInlinePromptEditor({
+          bubbleEl: bubble,
+          topRowEl: msgTopRow,
+          initialText: text,
+          attachments: savedAttachments,
+          classes: {
+            editing: "editing",
+            editor: "gemini-user-msg-editor",
+            input: "gemini-user-msg-edit-input",
+            actions: "gemini-user-msg-edit-actions",
+            cancel: "gemini-user-msg-edit-cancel",
+            save: "gemini-user-msg-edit-save"
+          },
+          onInvalid: (msg) => {
+            statusText.textContent = msg;
+          },
+          onCommit: (nextPrompt) => {
+            const userOrdinal = chatEdit.computeUserBubbleIndex(
+              messagesList.querySelectorAll(".gemini-msg-row.user"),
+              row
+            );
+            chatHistory = chatEdit.sliceHistoryForEdit(chatHistory, userOrdinal).nextHistory;
+            chatEdit.removeNodesFrom(row);
+            submitPrompt(nextPrompt, { attachments: savedAttachments, fromEdit: true });
+          }
+        });
+      };
+
       row.appendChild(bubble);
     } else {
       // Gemini Avatar
@@ -1042,9 +1091,13 @@
   // ==========================================================================
   // Prompt Execution: Send to Gemini Backend
   // ==========================================================================
-  async function submitPrompt(customText = null) {
+  async function submitPrompt(customText = null, options = {}) {
     const rawText = (customText !== null ? customText : textareaInput.value).trim();
-    const sentAttachments = customText !== null ? [] : [...pendingAttachments];
+    const overrideAttachments = Array.isArray(options?.attachments) ? options.attachments : null;
+    const sentAttachments = overrideAttachments
+      ? [...overrideAttachments]
+      : (customText !== null ? [] : [...pendingAttachments]);
+    const isFromEdit = options?.fromEdit === true;
     if (!rawText && sentAttachments.length === 0) return;
 
     const text = rawText || "Tolong analisis dan jelaskan isi lampiran berikut.";
@@ -1052,12 +1105,14 @@
     chatHistory.push({ role: "user", text, attachments: sentAttachments });
     addHistoryItem(text);
 
-    textareaInput.value = "";
-    if (customText === null) {
-      pendingAttachments = [];
-      renderPendingOverlayAttachments();
+    if (!isFromEdit) {
+      textareaInput.value = "";
+      if (customText === null) {
+        pendingAttachments = [];
+        renderPendingOverlayAttachments();
+      }
+      autoResizeTextarea();
     }
-    autoResizeTextarea();
     sendBtn.disabled = true;
     statusText.textContent = "Gemini sedang menganalisis dokumen & menyusun jawaban...";
 
