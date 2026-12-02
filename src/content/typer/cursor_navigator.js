@@ -13,9 +13,11 @@
   root.CursorNavigator = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function createCursorNavigator(root) {
   const HEADER_FOOTER_ANCESTORS =
-    ".kix-page-header, .kix-page-footer, .kix-header-footer, .docs-headerfooter-bar, .kix-header-footer-bar, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface']";
+    ".kix-page-header, .kix-page-footer, .kix-header-footer, .docs-headerfooter-bar, .kix-header-footer-bar, .docs-headerfooter-options, .kix-headerfooter-manager, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface'], [class*='headerfooter' i], [class*='HeaderFooter']";
   const HEADER_FOOTER_BAR_SELECTORS =
-    ".docs-headerfooter-bar, .kix-header-footer-bar, .kix-page-header-active, .kix-page-footer-active, .kix-header-footer-editor, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface']";
+    ".docs-headerfooter-bar, .kix-header-footer-bar, .docs-headerfooter-options, .kix-headerfooter-manager, .kix-header-footer-toolbar, .kix-page-header-active, .kix-page-footer-active, .kix-header-footer-editor, .appsKixClientUiWizHeaderFooterSurfaceDescription, [class*='HeaderFooterSurface'], [class*='headerFooterSurface'], [aria-label*='Header options' i], [aria-label*='Footer options' i], [aria-label*='Opsi header' i], [aria-label*='Opsi footer' i]";
+  const HEADER_FOOTER_LABEL_RE = /\b(header|footer|catatan\s*kaki|kepala\s*halaman|nomor\s*halaman)\b/i;
+  const BODY_CONTENT_LABEL_RE = /\b(document\s*content|konten\s*dokumen)\b/i;
 
   const getBridge = () =>
     root.GTyipeEditorBridge ||
@@ -71,6 +73,11 @@
     },
 
     moveToTop() {
+      if (this.isHeaderFooterActive()) {
+        this.dispatchIframeEscape();
+        this.clickBodyOutsideHeaderFooter(this.findVisibleHeaderFooterBar(), 0);
+        if (this.isHeaderFooterActive()) return false;
+      }
       const tgt = this.getEditorTarget();
       const ifr = this.getEditorIframe();
       this.focusEditor();
@@ -98,9 +105,51 @@
       const firstMatch = document.querySelector(HEADER_FOOTER_BAR_SELECTORS);
       if (firstMatch && !list.includes(firstMatch)) list.push(firstMatch);
       for (const el of list) {
+        if (!el) continue;
+        if (el.closest?.("#docs-gemini-agent-root, #gtyipe-root, [role='menu'], [role='menuitem']")) continue;
         if (isElementVisible(el)) return el;
       }
       return null;
+    },
+
+    isHeaderFooterActive() {
+      if (this.findVisibleHeaderFooterBar()) return true;
+      if (isHeaderOrFooterNode(document.activeElement)) return true;
+      if (isHeaderOrFooterNode(document.querySelector?.(".kix-cursor"))) return true;
+      if (isHeaderOrFooterNode(document.querySelector?.(".kix-cursor-caret"))) return true;
+
+      const ifr = this.getEditorIframe();
+      const ifrDoc = ifr?.contentDocument || ifr?.contentWindow?.document;
+      const tgt = this.getEditorTarget();
+
+      const labelNodes = [
+        tgt,
+        ifrDoc?.activeElement,
+        ifrDoc?.querySelector?.("[contenteditable='true']"),
+        ifrDoc?.querySelector?.("[role='textbox']")
+      ].filter(Boolean);
+
+      for (const node of labelNodes) {
+        const label = [
+          node.getAttribute?.("aria-label"),
+          node.getAttribute?.("aria-description"),
+          node.getAttribute?.("title")
+        ].filter(Boolean).join(" ").trim();
+        if (label && HEADER_FOOTER_LABEL_RE.test(label) && !BODY_CONTENT_LABEL_RE.test(label)) {
+          return true;
+        }
+      }
+
+      for (const docObj of [document, ifrDoc].filter(Boolean)) {
+        try {
+          const sel = docObj.getSelection?.();
+          const anchor = sel?.anchorNode;
+          const el = anchor?.nodeType === 3 ? anchor.parentElement : anchor;
+          if (isHeaderOrFooterNode(el)) return true;
+        } catch {}
+      }
+
+      return false;
     },
 
     clickBodyOutsideHeaderFooter(activeBarEl, extraYOffset = 0) {
@@ -116,36 +165,52 @@
       if (!containerTarget || isHeaderOrFooterNode(containerTarget)) return false;
 
       try {
-        const rect = containerTarget.getBoundingClientRect?.();
-        let clientX = rect && rect.width > 0 ? rect.left + rect.width * 0.5 : 0;
-        if (typeof root.innerWidth === "number" && root.innerWidth > 0 && rect && rect.width > 0) {
-          const visLeft = Math.max(rect.left + 20, 0);
-          const visRight = Math.min(rect.right - 20, root.innerWidth - 20);
+        let rect = containerTarget.getBoundingClientRect?.();
+        const viewH = typeof root.innerHeight === "number" && root.innerHeight > 0 ? root.innerHeight : 900;
+        const viewW = typeof root.innerWidth === "number" && root.innerWidth > 0 ? root.innerWidth : 1280;
+
+        if (rect && rect.height > 0 && (rect.bottom < 160 || rect.top > viewH - 160)) {
+          containerTarget.scrollIntoView?.({ behavior: "instant", block: "center" });
+          rect = containerTarget.getBoundingClientRect?.() || rect;
+        }
+
+        let clientX = rect && rect.width > 0 ? rect.left + rect.width * 0.5 : viewW * 0.5;
+        if (rect && rect.width > 0) {
+          const visLeft = Math.max(rect.left + 20, 20);
+          const visRight = Math.min(rect.right - 20, viewW - 20);
           if (visRight > visLeft) {
             clientX = Math.max(visLeft, Math.min(clientX, visRight));
           }
         }
 
-        let clientY = rect && rect.height > 0 ? rect.top + rect.height * 0.5 : 0;
-        if (bodyNodes.length === 0 && rect && rect.height > 0) {
-          const barRect = activeBarEl?.getBoundingClientRect?.();
-          if (barRect && barRect.height > 0) {
-            const isFooter = /footer|kaki/i.test(activeBarEl?.textContent || "")
-              || barRect.top > rect.top + rect.height * 0.5;
-            if (isFooter) {
-              const upperBound = Math.max(rect.top + 40, barRect.top - 80 - extraYOffset);
-              clientY = Math.max(rect.top + 140, Math.min(upperBound, rect.top + rect.height * 0.45));
-            } else {
-              const minSafeY = barRect.bottom + 60 + extraYOffset;
-              const desiredY = Math.max(minSafeY, rect.top + rect.height * 0.45);
-              const maxPageY = rect.bottom - 40 > minSafeY ? rect.bottom - 140 : rect.bottom - 20;
-              clientY = Math.max(minSafeY, Math.min(desiredY, Math.max(minSafeY, maxPageY)));
-              if (typeof root.innerHeight === "number" && root.innerHeight > barRect.bottom + 40) {
-                clientY = Math.min(clientY, Math.max(barRect.bottom + 40, root.innerHeight - 60));
+        let clientY = Math.min(Math.max(viewH * 0.45, 160), viewH - 120);
+        if (rect && rect.height > 0) {
+          if (bodyNodes.length > 0) {
+            const safeMinY = Math.max(80, rect.top + 4);
+            const safeMaxY = Math.min(viewH - 60, rect.bottom - 4);
+            clientY = safeMaxY >= safeMinY
+              ? (safeMinY + safeMaxY) * 0.5
+              : Math.min(Math.max(rect.top + rect.height * 0.5, 80), viewH - 60);
+          } else {
+            // Empty document / Canvas mode: stay strictly inside body margin (>=140px from page top & bottom) AND visible viewport
+            let safeTop = Math.max(rect.top + 140, 80);
+            let safeBottom = Math.min(rect.bottom - 140, viewH - 80);
+            const barRect = activeBarEl?.getBoundingClientRect?.();
+            if (barRect && barRect.height > 0) {
+              const isFooter = /footer|kaki/i.test(activeBarEl?.textContent || "")
+                || barRect.top > rect.top + rect.height * 0.5;
+              if (isFooter) {
+                safeBottom = Math.min(safeBottom, barRect.top - 80 - extraYOffset);
+              } else {
+                safeTop = Math.max(safeTop, barRect.bottom + 60 + extraYOffset);
               }
             }
-          } else if (rect.height > 320) {
-            clientY = rect.top + Math.min(Math.max(150 + extraYOffset, rect.height * 0.35), rect.height - 140);
+            if (safeBottom > safeTop) {
+              clientY = safeTop + Math.min(extraYOffset, (safeBottom - safeTop) * 0.4) + (safeBottom - safeTop) * 0.35;
+              clientY = Math.max(safeTop, Math.min(clientY, safeBottom));
+            } else {
+              clientY = Math.min(Math.max(viewH * 0.42 + extraYOffset, 120), viewH - 120);
+            }
           }
         }
 
@@ -156,7 +221,7 @@
             if (
               hit &&
               !isHeaderOrFooterNode(hit) &&
-              !hit.closest?.("#gemini-agent-root, #gtyipe-root")
+              !hit.closest?.("#gemini-agent-root, #docs-gemini-agent-root, #gtyipe-root")
             ) {
               clickTarget = hit;
             }
@@ -173,6 +238,9 @@
         }
         clickTarget.dispatchEvent(new MouseEvent("mouseup", opts));
         clickTarget.dispatchEvent(new MouseEvent("click", opts));
+        if (extraYOffset > 0) {
+          clickTarget.dispatchEvent(new MouseEvent("dblclick", opts));
+        }
         return true;
       } catch {
         return false;
@@ -204,31 +272,33 @@
     },
 
     async exitHeaderFooterIfActive() {
-      const activeBar = this.findVisibleHeaderFooterBar();
-      const headerFooterActive = Boolean(
-        activeBar ||
-        isHeaderOrFooterNode(document.activeElement) ||
-        isHeaderOrFooterNode(document.querySelector(".kix-cursor"))
-      );
-      if (!headerFooterActive) return false;
+      if (!this.isHeaderFooterActive()) return false;
 
-      this.dispatchIframeEscape();
-      this.clickBodyOutsideHeaderFooter(activeBar, 0);
-      await new Promise((r) => setTimeout(r, 60));
-
-      const stillOpenBar = this.findVisibleHeaderFooterBar();
-      if (stillOpenBar) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const activeBar = this.findVisibleHeaderFooterBar();
         this.dispatchIframeEscape();
-        this.clickBodyOutsideHeaderFooter(stillOpenBar, 40);
+        this.clickBodyOutsideHeaderFooter(activeBar, attempt * 35);
         await new Promise((r) => setTimeout(r, 60));
+        if (!this.isHeaderFooterActive()) break;
       }
 
       this.focusEditor();
       return true;
     },
 
+    async ensureInDocumentBody() {
+      await this.exitHeaderFooterIfActive();
+      if (this.isHeaderFooterActive()) {
+        return false;
+      }
+      return true;
+    },
+
     async moveToBottom() {
       await this.exitHeaderFooterIfActive();
+      if (this.isHeaderFooterActive()) {
+        return false;
+      }
       const tgt = this.getEditorTarget();
       const ifr = this.getEditorIframe();
       this.focusEditor();
@@ -265,8 +335,11 @@
     },
 
     async ensureContinuationPosition() {
+      await this.exitHeaderFooterIfActive();
+      if (this.isHeaderFooterActive()) return false;
       this.focusEditor();
-      await this.moveToBottom();
+      const moved = await this.moveToBottom();
+      if (!moved || this.isHeaderFooterActive()) return false;
       await new Promise((r) => setTimeout(r, 10));
 
       const tgt = this.getEditorTarget();

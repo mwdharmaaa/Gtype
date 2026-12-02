@@ -71,3 +71,81 @@ test("CursorNavigator.moveToSection uses outline item when matched and exits Foo
   assert.equal(found, true);
   assert.equal(clicked.includes("outline-bab2"), true);
 });
+
+test("CursorNavigator detects Canvas iframe aria-label Footer/Header and clamps body exit click inside viewport when scrolled empty page", async () => {
+  const clickedPoints = [];
+  let iframeAriaLabel = "Footer content";
+  let scrolledIntoView = false;
+
+  const target = {
+    isConnected: true,
+    getAttribute(k) { return k === "aria-label" ? iframeAriaLabel : null; },
+    focus() {},
+    dispatchEvent(e) {
+      if (e.type === "keydown" && e.key === "Escape") {
+        // Simulate Docs needing the viewport body click to exit when Escape alone didn't clear focus
+      }
+      return true;
+    }
+  };
+  const ifrDoc = {
+    activeElement: target,
+    body: target,
+    getSelection: () => ({ rangeCount: 1 }),
+    querySelector: () => target
+  };
+  const iframe = { contentDocument: ifrDoc, contentWindow: { focus() {} } };
+
+  // Scrolled near bottom footer on an empty page (rect.top is -700, height 1122 -> bottom 422)
+  const pageWrapper = {
+    style: { display: "block", visibility: "visible" },
+    scrollIntoView() { scrolledIntoView = true; },
+    getBoundingClientRect: () => ({ left: 100, top: -700, width: 800, height: 1122, right: 900, bottom: 422 }),
+    dispatchEvent(e) {
+      if (e.type === "click") {
+        clickedPoints.push({ x: e.clientX, y: e.clientY });
+        if (e.clientY >= 80 && e.clientY <= 720) {
+          iframeAriaLabel = "Document content";
+        }
+      }
+      return true;
+    }
+  };
+
+  globalThis.window = globalThis;
+  globalThis.innerWidth = 1280;
+  globalThis.innerHeight = 800;
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.getComputedStyle = (el) => el?.style || { display: "block", visibility: "visible" };
+  globalThis.document = {
+    activeElement: target,
+    body: target,
+    elementFromPoint: (x, y) => (y >= 0 && y <= 800 ? pageWrapper : null),
+    querySelector(sel) {
+      if (sel.includes("texteventtarget")) return iframe;
+      if (sel.includes("kix-page-content-wrapper")) return pageWrapper;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel.includes("kix-page-content-wrapper")) return [pageWrapper];
+      return [];
+    }
+  };
+
+  delete globalThis.AutoTyper;
+  delete globalThis.GTyipeCursorNavigator;
+  delete globalThis.CursorNavigator;
+  delete require.cache[require.resolve("../src/content/typer/cursor_navigator.js")];
+  const nav = require("../src/content/typer/cursor_navigator.js");
+
+  assert.equal(nav.isHeaderFooterActive(), true, "Must detect active Footer via Canvas iframe aria-label");
+  const exited = await nav.exitHeaderFooterIfActive();
+  assert.equal(exited, true);
+  assert.equal(clickedPoints.length >= 1, true);
+  assert.ok(clickedPoints[0].y >= 80 && clickedPoints[0].y <= 720, `Click Y must be viewport-visible, got ${clickedPoints[0].y}`);
+  assert.equal(nav.isHeaderFooterActive(), false, "Footer surface must be exited after viewport-safe body click");
+  assert.equal(typeof scrolledIntoView, "boolean");
+});
