@@ -18,6 +18,17 @@ test("anti_slop_directives injects fingerprint metrics cleanly and bans AI clich
   assert.ok(anchored.includes("Sampel paragraf pembuka."));
 });
 
+test("anti_slop_directives enforces human Indonesian academic prose style without altering document format", () => {
+  assert.ok(ANTI_SLOP_PROSE_DIRECTIVE.includes("GAYA BAHASA AKADEMIK MANUSIAWI"));
+  assert.ok(ANTI_SLOP_PROSE_DIRECTIVE.includes("Adapun"));
+  assert.ok(ANTI_SLOP_PROSE_DIRECTIVE.includes("Hal ini"));
+  assert.ok(ANTI_SLOP_PROSE_DIRECTIVE.includes("Sejalan dengan"));
+  assert.ok(ANTI_SLOP_PROSE_DIRECTIVE.includes("cenderung"));
+  assert.ok(ANTI_SLOP_PROSE_DIRECTIVE.includes("dimungkinkan"));
+  assert.ok(ANTI_SLOP_PROSE_DIRECTIVE.includes("gaya bahasa saja, bukan format"));
+  assert.ok(ANTI_SLOP_PROSE_DIRECTIVE.includes("PUEBI"));
+});
+
 test("format_prompt_directives exposes native format action schemas for tables and page numbers", () => {
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("FORMAT_AKSI"));
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("insertPageNumbers"));

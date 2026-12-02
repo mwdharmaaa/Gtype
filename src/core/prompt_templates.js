@@ -265,7 +265,7 @@ ATURAN FORMAT PENULISAN (MUTLAK):
    - JANGAN gunakan backtick (\`) atau garis pembatas (---).
    - Tulis judul secara alami: HURUF KAPITAL untuk Bab (BAB 1 PENDAHULUAN) dan desimal untuk Subbab (1.1 Latar Belakang Masalah). DILARANG menggunakan tag buatan seperti [JUDUL_1], [JUDUL_2].
    - Awali setiap alinea baru dengan 1x Tab (\\t).
-3. Kedalaman isi: Sajikan paragraf yang padat informasi, komprehensif, berbasis fakta dan teori ilmiah nyata.
+3. Kedalaman isi: Sajikan paragraf yang padat informasi, terarah, membumi, berbasis fakta dan teori ilmiah nyata.
 4. DILARANG MENGGUNAKAN EMOJI SAMA SEKALI.`;
   },
 
@@ -287,7 +287,7 @@ ATURAN FORMAT PENULISAN (MUTLAK):
       casual: "Ubah nada bahasa teks berikut menjadi lebih luwes, mengalir, dan mudah dipahami tanpa kehilangan esensi pesan.",
       bulletize: "Ubah susunan teks berikut menjadi format poin-poin yang terstruktur rapi (gunakan simbol strip '-' untuk setiap poin).",
       puebi: "Perbaiki seluruh salah ketik, tanda baca, huruf kapital, dan tata bahasa sesuai kaidah baku PUEBI/KBBI.",
-      humanize: "Tulis ulang teks berikut agar alami, bernas, dan bebas dari gaya klise AI: hapus frasa filler seperti 'di era digital', 'tidak dapat dipungkiri', 'secara holistik', dan pengulangan 'selain itu'; variasikan panjang kalimat; ganti klaim abstrak dengan kata kerja konkret tanpa mengubah fakta inti.",
+      humanize: "Tulis ulang teks berikut agar alami seperti tulisan peneliti manusia Indonesia dan bebas dari gaya klise AI tanpa mengubah format maupun fakta intinya: hapus frasa filler seperti 'di era digital', 'tidak dapat dipungkiri', dan 'secara holistik'; hubungkan kalimat dan paragraf dengan transisi organis ('Adapun', 'Hal ini', 'Sejalan dengan', 'Lain halnya dengan', 'Mengingat bahwa'); pakai nada analisis realistis yang terukur ('cenderung', 'dimungkinkan karena'); leburkan rujukan ke dalam alur kalimat; variasikan panjang kalimat serta jaga ejaan baku PUEBI.",
       dokter_dokumen: "Audit dan perbaiki secara menyeluruh teks berikut: seragamkan tipografi, koreksi seluruh kesalahan PUEBI dan ejaan tidak baku, hilangkan frasa klise AI, tata ulang kalimat menjadi efektif, dan pastikan setiap alinea baru diawali 1x Tab serta rata kanan-kiri (Justify).",
       daftar_isi: "Konversikan struktur bab, subbab, dan topik dokumen berikut menjadi DAFTAR ISI formal berstandar karya ilmiah lengkap dengan dot leaders rapi (....) dan alokasi nomor halaman Romawi/Arab.",
       daftar_pustaka: "Susun dan rapikan teks rujukan/referensi berikut menjadi DAFTAR PUSTAKA baku berstandar APA 7th Edition (atau standar ilmiah relevan) yang diurutkan secara alfabetis (A-Z) dengan format hanging indent.",
