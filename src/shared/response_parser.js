@@ -11,6 +11,27 @@
   }
   root.GTyipeResponseParser = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function createResponseParser(root) {
+  function toRoman(num) {
+    const n = parseInt(num, 10);
+    if (!Number.isFinite(n) || n <= 0 || n >= 100) return String(num);
+    const tens = ["", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"];
+    const ones = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
+    return `${tens[Math.floor(n / 10)]}${ones[n % 10]}`;
+  }
+
+  function normalizeDraftRomanChapters(text) {
+    if (!text || typeof text !== "string") return "";
+    return text.split(/\r?\n/).map((line) => {
+      const trimmed = line.trim();
+      const m = trimmed.match(/^BAB\s+(\d+)(.*)$/i);
+      if (!m || trimmed.length > 100) return line;
+      if (/\b(?:ini|itu|adalah|merupakan|membahas|menjelaskan|berisi|menguraikan|memaparkan|bertujuan|akan|dapat|yang|dalam|pada|untuk|dengan|dari|oleh)\b/.test(trimmed)) {
+        return line;
+      }
+      return line.replace(/^([ \t]*)BAB\s+\d+/i, `$1BAB ${toRoman(m[1])}`);
+    }).join("\n");
+  }
+
   function parseResponseDraft(rawText) {
     if (!rawText || typeof rawText !== "string") {
       return {
@@ -68,9 +89,9 @@
       const discussionHead = textToProcess.substring(0, openMatch.index).trim();
       const afterOpen = textToProcess.substring(openMatch.index + openMatch[0].length);
       const closeMatch = afterOpen.match(/<{2,4}\s*AKHIR[_\s]*DRAF[_\s]*DOKUMEN\s*>{2,4}/i);
-      const draftText = closeMatch
-        ? afterOpen.substring(0, closeMatch.index).trim()
-        : afterOpen.trim();
+      const draftText = normalizeDraftRomanChapters(
+        closeMatch ? afterOpen.substring(0, closeMatch.index).trim() : afterOpen.trim()
+      );
       const discussionTail = closeMatch
         ? afterOpen.substring(closeMatch.index + closeMatch[0].length).trim()
         : "";
@@ -100,7 +121,7 @@
         const discussionText = (discHead ? discHead + "\n\n" : "") + after;
         return {
           discussionText: discussionText.trim(),
-          draftText: draft,
+          draftText: normalizeDraftRomanChapters(draft),
           clarification,
           formatPlan,
           hasDraft: true,
@@ -110,7 +131,7 @@
       }
       return {
         discussionText: after,
-        draftText: before,
+        draftText: normalizeDraftRomanChapters(before),
         clarification,
         formatPlan,
         hasDraft: true,
@@ -124,7 +145,7 @@
       if (headingMatch.index === 0) {
         return {
           discussionText: "",
-          draftText: textToProcess.trim(),
+          draftText: normalizeDraftRomanChapters(textToProcess.trim()),
           clarification,
           formatPlan,
           hasDraft: true,
@@ -144,7 +165,7 @@
       const discussionText = [discHead, discTail].filter(Boolean).join("\n\n");
       return {
         discussionText: discussionText.trim(),
-        draftText: draft,
+        draftText: normalizeDraftRomanChapters(draft),
         clarification,
         formatPlan,
         hasDraft: true,

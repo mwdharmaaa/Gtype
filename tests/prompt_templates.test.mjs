@@ -37,6 +37,10 @@ test("PromptTemplates directives expose live format engineering and anti-slop pr
   assert.ok(humanizePrompt.includes("tanpa mengubah format"));
   assert.ok(discussDirective.includes("GAYA BAHASA AKADEMIK MANUSIAWI"));
   assert.ok(writeDirective.includes("GAYA BAHASA AKADEMIK MANUSIAWI"));
+  assert.ok(discussDirective.includes("ATURAN MUTLAK PENOMORAN BAB"));
+  assert.ok(writeDirective.includes("ATURAN MUTLAK PENOMORAN BAB"));
+  assert.ok(discussDirective.includes("BAB I PENDAHULUAN"));
+  assert.equal(discussDirective.includes("BAB 1 PENDAHULUAN"), false);
   assert.ok(discussDirective.includes("SEMUA bab yang diminta"));
   assert.ok(discussDirective.includes("SATU BARIS"));
   assert.ok(discussDirective.includes("menuSearch"));

@@ -478,5 +478,5 @@ test("Canvas Wiz mode detects appsKixClientUiWizHeaderFooterSurfaceDescription, 
   for (const pt of wrapperClicks) {
     assert.ok(pt.y > 240, `Expected body click strictly below Wiz header bar (y > 240), got y=${pt.y}`);
   }
-  assert.ok(typedText.join("").includes("BAB 1"), "Draft text must be typed after exiting Wiz header");
+  assert.ok(typedText.join("").includes("BAB I PENDAHULUAN"), "Draft text must be typed in Roman numerals after exiting Wiz header");
 });

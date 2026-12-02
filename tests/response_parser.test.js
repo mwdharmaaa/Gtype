@@ -38,7 +38,7 @@ test("ResponseParser recovers truncated unclosed draft tags and heading-based fa
   const res1 = parser.parseResponseDraft(unclosed);
   assert.equal(res1.hasDraft, true);
   assert.equal(res1.discussionText, "Oke aku buatkan draf awal:");
-  assert.ok(res1.draftText.startsWith("BAB 1 PENDAHULUAN"));
+  assert.ok(res1.draftText.startsWith("BAB I PENDAHULUAN"));
 
   const headingFallback = [
     "Ini penjelasannya ya.",

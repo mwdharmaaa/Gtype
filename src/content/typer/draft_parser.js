@@ -60,6 +60,38 @@
     return s.trim();
   }
 
+  function toRomanNumeral(num) {
+    const n = parseInt(num, 10);
+    if (!Number.isFinite(n) || n <= 0 || n >= 4000) return String(num);
+    const table = [
+      [1000, "M"], [900, "CM"], [500, "D"], [400, "CD"],
+      [100, "C"], [90, "XC"], [50, "L"], [40, "XL"],
+      [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]
+    ];
+    let rem = n;
+    let out = "";
+    for (const [val, sym] of table) {
+      while (rem >= val) {
+        out += sym;
+        rem -= val;
+      }
+    }
+    return out;
+  }
+
+  function normalizeChapterHeadingRoman(line) {
+    if (!line || typeof line !== "string") return "";
+    const trimmed = line.trim();
+    const m = trimmed.match(/^(?:\[(?:JUDUL_1|H1)\]\s*)?BAB\s+(\d+)(.*)$/i);
+    if (!m) return trimmed;
+    const isToc = isTableOfContentsLine(trimmed);
+    const strippedTag = trimmed.replace(/^\[(?:JUDUL_\d|H\d)\]\s*/i, "").trim();
+    if (!isToc && !isChapterHeadingText(strippedTag)) return trimmed;
+    const prefixMatch = trimmed.match(/^(\[(?:JUDUL_1|H1)\]\s*)?BAB\s+\d+/i);
+    const tagPrefix = prefixMatch?.[1] || "";
+    return `${tagPrefix}BAB ${toRomanNumeral(m[1])}${m[2]}`;
+  }
+
   function isChapterHeadingText(text) {
     if (!text || typeof text !== "string") return false;
     const t = text.trim();
@@ -192,7 +224,7 @@
 
       if (isHeadingLine(line) || isTableOfContentsLine(line)) {
         flushBody();
-        paragraphs.push(line);
+        paragraphs.push(normalizeChapterHeadingRoman(line));
       } else if (isListLine(line)) {
         flushBody();
         currentBody.push(line);
@@ -233,7 +265,7 @@
       isChapterHeadingText(text) ||
       /^(?:DAFTAR\s+ISI|DAFTAR\s+PUSTAKA|KATA\s+PENGANTAR|ABSTRAK|RINGKASAN|DAFTAR\s+TABEL|DAFTAR\s+GAMBAR|LAMPIRAN)$/i.test(text)
     ) {
-      return { level: 1, isDocTitle: false, isHeading: true, fontSize: 14, isBold: true, align: "center", text };
+      return { level: 1, isDocTitle: false, isHeading: true, fontSize: 14, isBold: true, align: "center", text: normalizeChapterHeadingRoman(text) };
     }
 
     if (isExplicitSub || (text.length <= 120 && /^\d+\.\d+\.?\s+[A-Z]/.test(text))) {
@@ -249,6 +281,8 @@
 
   return {
     cleanMarkdownForDocs,
+    toRomanNumeral,
+    normalizeChapterHeadingRoman,
     isChapterHeadingText,
     isHeadingLine,
     isPipeTableRow,

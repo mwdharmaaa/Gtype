@@ -43,7 +43,7 @@ ATURAN PENGGUNAAN BLOK <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>:
 - removePageNumbers: { "type": "removePageNumbers", "position": "footer" | "header" | "both" }
 - insertBreak: { "type": "insertBreak", "breakType": "page" | "section_next_page" | "section_continuous" }
 - findAndReplace: { "type": "findAndReplace", "find": "kata lama", "replace": "kata baru", "matchCase": false, "replaceAll": true }
-- formatByTarget: { "type": "formatByTarget", "query": "BAB 1", "matchType": "exact" | "headings" | "section", "actions": [ ...aksi format untuk target itu... ] }
+- formatByTarget: { "type": "formatByTarget", "query": "BAB I", "matchType": "exact" | "headings" | "section", "actions": [ ...aksi format untuk target itu... ] }
 - insertTable: { "type": "insertTable", "rows": 3, "cols": 3, "headers": ["Kolom 1", "Kolom 2", "Kolom 3"], "data": [["a", "b", "c"]] }
 - insertTableOfContents: { "type": "insertTableOfContents", "style": "dotted" | "numbered" | "links" }
 - setHeaderFooterText: { "type": "setHeaderFooterText", "position": "header" | "footer", "text": "Teks Header", "alignment": "right" | "center" | "left", "clearExisting": true }

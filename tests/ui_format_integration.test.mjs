@@ -22,7 +22,7 @@ test("gemini_card parseResponseDraft separates formatPlan, discussionText, and d
   assert.equal(res.formatPlan.summary, "Format Skripsi");
   assert.equal(res.formatPlan.actions.length, 2);
   assert.equal(res.hasDraft, true);
-  assert.ok(res.draftText.includes("BAB 1 PENDAHULUAN"));
+  assert.ok(res.draftText.includes("BAB I PENDAHULUAN"));
   assert.ok(!res.discussionText.includes("FORMAT_AKSI"));
   assert.ok(res.discussionText.includes("Times New Roman 12pt"));
 });

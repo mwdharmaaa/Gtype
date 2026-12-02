@@ -545,7 +545,8 @@
             this.applyAlignment("left", target, iframe);
           }
 
-          const cleanTocText = block.replace(/^\[(?:JUDUL_\d|H\d)\]\s*/i, "").trim();
+          const rawTocText = block.replace(/^\[(?:JUDUL_\d|H\d)\]\s*/i, "").trim();
+          const cleanTocText = getDraftParser()?.normalizeChapterHeadingRoman?.(rawTocText) || rawTocText;
           await this.typeText(cleanTocText, target, iframe);
 
           this.insertNewline(target, iframe);

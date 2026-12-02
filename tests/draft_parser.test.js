@@ -41,6 +41,7 @@ test("DraftParser parses heading levels and distinguishes chapter headings from 
   assert.equal(chapter.level, 1);
   assert.equal(chapter.fontSize, 14);
   assert.equal(chapter.isBold, true);
+  assert.equal(chapter.text, "BAB II TINJAUAN PUSTAKA");
 
   const sub = parser.parseLineHeading("2.1 Manajemen Kolam");
   assert.equal(sub.level, 2);
@@ -101,4 +102,22 @@ test("DraftParser keeps numbered and bulleted list items as separate blocks even
     "- Poin pertama",
     "- Poin kedua"
   ]);
+});
+
+test("DraftParser converts Arabic chapter numbers (BAB 1..BAB 5) to Roman numerals without altering body sentences", () => {
+  const input = [
+    "BAB 1 PENDAHULUAN",
+    "",
+    "Pada bab 1 penelitian ini membahas topik awal. Bab 2 membahas teori secara rinci.",
+    "",
+    "BAB 4 HASIL PENELITIAN",
+    "",
+    "BAB 5 PENUTUP ............................................................. 45"
+  ].join("\n");
+
+  const units = parser.splitIntoParagraphs(input);
+  assert.equal(units[0], "BAB I PENDAHULUAN");
+  assert.equal(units[1], "Pada bab 1 penelitian ini membahas topik awal. Bab 2 membahas teori secara rinci.");
+  assert.equal(units[2], "BAB IV HASIL PENELITIAN");
+  assert.equal(units[3], "BAB V PENUTUP ............................................................. 45");
 });
