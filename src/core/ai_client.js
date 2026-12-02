@@ -10,9 +10,15 @@ import "../shared/attachment_utils.js";
 const DEFAULT_TIMEOUT_MS = 75000; // 75 seconds for long-form academic chapters and discussions
 
 function normalizeGeminiModel(model) {
-  const defaultModel = "gemini-3.5-flash";
+  const defaultModel = "gemini-3.8-flash";
   if (!model || typeof model !== "string") return defaultModel;
-  if (model.includes("gemini-2.5") || model.includes("gemini-2.0") || model.includes("gemini-1.5")) {
+  if (
+    model.includes("gemini-3.5") ||
+    model.includes("gemini-3.0") ||
+    model.includes("gemini-2.5") ||
+    model.includes("gemini-2.0") ||
+    model.includes("gemini-1.5")
+  ) {
     return model.includes("pro") ? "gemini-3.8-pro" : defaultModel;
   }
   return model;
@@ -28,8 +34,8 @@ export const AIClient = {
 
     const chosenModel = normalizeGeminiModel(model);
 
-    // High availability fallback pool (tested & verified active endpoints)
-    const fallbackPool = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"];
+    // High availability fallback pool prioritizing Gemini 3.8+ models first
+    const fallbackPool = ["gemini-3.8-flash", "gemini-3.8-pro", "gemini-3.5-flash"];
     const modelsToTry = [chosenModel, ...fallbackPool.filter(m => m !== chosenModel)];
 
     // Prepare contents array
@@ -212,7 +218,7 @@ export const AIClient = {
   },
 
   async generate(settings, prompt) {
-    let { provider = "gemini", apiKey, model = "gemini-3.5-flash", temperature } = settings;
+    let { provider = "gemini", apiKey, model = "gemini-3.8-flash", temperature } = settings;
 
     if (provider === "gemini") {
       model = normalizeGeminiModel(model);
@@ -223,7 +229,7 @@ export const AIClient = {
   },
 
   async generateChat(settings, { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] }) {
-    let { provider = "gemini", apiKey, model = "gemini-3.5-flash", temperature } = settings;
+    let { provider = "gemini", apiKey, model = "gemini-3.8-flash", temperature } = settings;
 
     const systemDirective = PromptTemplates.getSystemDirective(mode, pageProfile);
     const attUtils = globalThis.GTyipeAttachments;

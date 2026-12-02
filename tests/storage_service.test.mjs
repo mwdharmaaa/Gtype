@@ -34,13 +34,13 @@ test("StorageService normalizes deprecated Gemini models and supports both chrom
   };
 
   const lsSettings = await StorageService.getSettings();
-  assert.equal(lsSettings.model, "gemini-3.5-flash");
+  assert.equal(lsSettings.model, "gemini-3.8-flash");
   assert.equal(lsSettings.apiKey, "ls-key");
 
-  const ok = await StorageService.saveSettings({ provider: "openai", temperature: 9, model: "gemini-1.5-flash" });
+  const ok = await StorageService.saveSettings({ provider: "openai", temperature: 9, model: "gemini-3.5-flash" });
   assert.equal(ok, true);
   const storedObj = JSON.parse(store.get("docs_copilot_settings"));
   assert.equal(storedObj.provider, "openai");
   assert.equal(storedObj.temperature, 1);
-  assert.equal(storedObj.model, "gemini-3.5-flash");
+  assert.equal(storedObj.model, "gemini-3.8-flash");
 });

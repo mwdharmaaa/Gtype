@@ -32,13 +32,16 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
   assert.equal(tabRes.tab.id, 42);
 
   const origGetSettings = StorageService.getSettings;
+  const origSaveSettings = StorageService.saveSettings;
   const origChat = AIClient.generateChat;
   const origGen = AIClient.generate;
   const origMain = UiAgentService.executeMainWorldAction;
   const origPlan = UiAgentService.planNextUiStep;
 
-  StorageService.getSettings = async () => ({ provider: "gemini", apiKey: "k", model: "gemini-3.5-flash" });
-  AIClient.generateChat = async (_s, opts) => `chat:${opts.prompt}`;
+  let savedPatch = null;
+  StorageService.getSettings = async () => ({ provider: "gemini", apiKey: "k", model: "gemini-3.8-flash" });
+  StorageService.saveSettings = async (patch) => { savedPatch = patch; return true; };
+  AIClient.generateChat = async (s, opts) => `chat:${s.model}:${opts.prompt}`;
   AIClient.generate = async () => "refined-ok";
   UiAgentService.executeMainWorldAction = async (tabId, action) => ({ success: true, tabId, action });
   UiAgentService.planNextUiStep = async () => ({ done: true, rationale: "done" });
@@ -47,7 +50,24 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
     const askRes = await new Promise((resolve) => {
       onMessage({ type: "ASK_GEMINI", prompt: "hello" }, {}, resolve);
     });
-    assert.deepEqual(askRes, { success: true, text: "chat:hello" });
+    assert.deepEqual(askRes, { success: true, text: "chat:gemini-3.8-flash:hello" });
+
+    const askOverrideRes = await new Promise((resolve) => {
+      onMessage({ type: "ASK_GEMINI", prompt: "hi", model: "gemini-3.8-pro" }, {}, resolve);
+    });
+    assert.deepEqual(askOverrideRes, { success: true, text: "chat:gemini-3.8-pro:hi" });
+
+    const getSettingsRes = await new Promise((resolve) => {
+      onMessage({ type: "GET_SETTINGS" }, {}, resolve);
+    });
+    assert.equal(getSettingsRes.success, true);
+    assert.equal(getSettingsRes.settings.model, "gemini-3.8-flash");
+
+    const saveSettingsRes = await new Promise((resolve) => {
+      onMessage({ type: "SAVE_SETTINGS", settings: { model: "gemini-3.8-pro" } }, {}, resolve);
+    });
+    assert.equal(saveSettingsRes.success, true);
+    assert.equal(savedPatch.model, "gemini-3.8-pro");
 
     const refRes = await new Promise((resolve) => {
       onMessage({ type: "REFINE_TEXT", text: "draft", refineType: "expand" }, {}, resolve);
@@ -67,6 +87,7 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
     assert.equal(onMessage({ type: "UNSUPPORTED" }, {}, () => {}), false);
   } finally {
     StorageService.getSettings = origGetSettings;
+    StorageService.saveSettings = origSaveSettings;
     AIClient.generateChat = origChat;
     AIClient.generate = origGen;
     UiAgentService.executeMainWorldAction = origMain;

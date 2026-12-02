@@ -84,6 +84,10 @@ test("AIClient validates missing keys, strips unsupported systemInstruction on r
     const chatCall = calls[calls.length - 1];
     assert.ok(chatCall.body.generationConfig.temperature <= 0.35);
     assert.ok(chatCall.body.contents[0].parts[0].text.includes("Diskusi Tanya Jawab Murni"));
+    assert.equal(AIClient.normalizeGeminiModel("gemini-2.5-flash"), "gemini-3.8-flash");
+    assert.equal(AIClient.normalizeGeminiModel("gemini-3.5-flash"), "gemini-3.8-flash");
+    assert.equal(AIClient.normalizeGeminiModel("gemini-2.5-pro"), "gemini-3.8-pro");
+    assert.ok(chatCall.url.includes("gemini-3.8-flash"), "Minimum default Gemini model must be at least gemini-3.8-flash");
 
     const oai = await AIClient.generateChat(
       { provider: "openai", apiKey: "o-key", model: "gpt-4o" },

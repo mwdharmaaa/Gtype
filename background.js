@@ -41,11 +41,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "GET_SETTINGS") {
+    (async () => {
+      try {
+        const settings = await StorageService.getSettings();
+        sendResponse({ success: true, settings });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "SAVE_SETTINGS") {
+    (async () => {
+      try {
+        const ok = await StorageService.saveSettings(message.settings || {});
+        const updated = await StorageService.getSettings();
+        sendResponse({ success: Boolean(ok), settings: updated });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
   if (message.type === "EXECUTE_AGENT_PROMPT" || message.type === "ASK_GEMINI") {
     (async () => {
       try {
-        const { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] } = message;
-        const settings = await StorageService.getSettings();
+        const { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [], model } = message;
+        const baseSettings = await StorageService.getSettings();
+        const settings = (model && typeof model === "string")
+          ? { ...baseSettings, model }
+          : baseSettings;
         const text = await AIClient.generateChat(settings, {
           prompt,
           history,
