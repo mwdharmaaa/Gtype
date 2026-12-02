@@ -299,18 +299,27 @@
                 <button type="button" class="gemini-chip-btn" data-prompt="Kritisi argumen pada bagian ini dan temukan kelemahan logikanya">Kritik Argumen</button>
               </div>
 
-              <div class="gemini-input-card">
-                <textarea id="gemini-textarea-input" class="gemini-textarea-input" rows="1" placeholder="Tanya apa saja, minta draf bab, revisi, atau ide penelitian..."></textarea>
+              <div id="gemini-attachment-chips" class="gemini-attachment-chips" style="display: none;"></div>
+              <div class="gemini-input-card" id="gemini-input-dropzone">
+                <input type="file" id="gemini-attach-input" multiple accept="image/*,.pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.tex,.bib,.log" style="display: none;">
+                <textarea id="gemini-textarea-input" class="gemini-textarea-input" rows="1" placeholder="Tanya apa saja, minta draf bab, atau lampirkan foto/dokumen..."></textarea>
                 <div class="gemini-input-bottom-bar">
                   <div class="gemini-input-status-indicator">
                     <span class="gemini-pulse-dot"></span>
                     <span id="gemini-status-text">Siap membantu penulisan dokumen</span>
                   </div>
-                  <button type="button" id="gemini-send-btn" class="gemini-send-button" title="Kirim Prompt (Enter)">
-                    <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18">
-                      <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
-                    </svg>
-                  </button>
+                  <div class="gemini-input-actions-right">
+                    <button type="button" id="gemini-attach-btn" class="gemini-attach-button" title="Lampirkan foto atau dokumen (PNG, JPG, PDF, DOCX, TXT, CSV)">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                        <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                      </svg>
+                    </button>
+                    <button type="button" id="gemini-send-btn" class="gemini-send-button" title="Kirim Prompt (Enter)">
+                      <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18">
+                        <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                      </svg>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -369,6 +378,10 @@
 
   const textareaInput = document.getElementById("gemini-textarea-input");
   const sendBtn = document.getElementById("gemini-send-btn");
+  const attachBtn = document.getElementById("gemini-attach-btn");
+  const attachInput = document.getElementById("gemini-attach-input");
+  const attachChipsEl = document.getElementById("gemini-attachment-chips");
+  const inputDropzone = document.getElementById("gemini-input-dropzone");
   const statusText = document.getElementById("gemini-status-text");
 
   // ==========================================================================
@@ -377,9 +390,96 @@
   let isWindowOpen = false;
   let isSplitMode = false;
   let activePageProfile = null;
-  let chatHistory = []; // [{ role: "user" | "model", text: string }]
+  let chatHistory = []; // [{ role: "user" | "model", text: string, attachments?: array }]
   let recentPrompts = [];
+  let pendingAttachments = [];
   let isTypingInProgress = false;
+
+  function renderPendingOverlayAttachments() {
+    if (!attachChipsEl) return;
+    attachChipsEl.innerHTML = "";
+    if (pendingAttachments.length === 0) {
+      attachChipsEl.style.display = "none";
+      return;
+    }
+    attachChipsEl.style.display = "flex";
+    const fmtSize = window.GTyipeAttachments?.formatSize || ((b) => `${b} B`);
+    pendingAttachments.forEach((att, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "gemini-att-chip";
+      if (att.kind === "inline" && att.mimeType?.startsWith("image/") && att.data) {
+        const img = document.createElement("img");
+        img.className = "gemini-att-thumb";
+        img.src = `data:${att.mimeType};base64,${att.data}`;
+        img.alt = att.name;
+        chip.appendChild(img);
+      }
+      const lbl = document.createElement("span");
+      lbl.className = "gemini-att-name";
+      lbl.textContent = `${att.name} (${fmtSize(att.sizeBytes || 0)})`;
+      chip.appendChild(lbl);
+
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "gemini-att-remove";
+      rm.textContent = "x";
+      rm.onclick = () => {
+        pendingAttachments.splice(idx, 1);
+        renderPendingOverlayAttachments();
+      };
+      chip.appendChild(rm);
+      attachChipsEl.appendChild(chip);
+    });
+  }
+
+  async function addOverlayAttachmentFiles(fileList) {
+    const utils = window.GTyipeAttachments;
+    if (!utils || !fileList || fileList.length === 0) return;
+    try {
+      const processed = [];
+      for (const file of Array.from(fileList)) {
+        processed.push(await utils.processFile(file));
+      }
+      pendingAttachments = utils.validateAttachmentBatch(pendingAttachments, processed);
+      renderPendingOverlayAttachments();
+      statusText.textContent = `${pendingAttachments.length} lampiran siap dikirim ke Gemini.`;
+    } catch (err) {
+      statusText.textContent = `Lampiran gagal: ${err.message}`;
+    }
+  }
+
+  if (attachBtn && attachInput) {
+    attachBtn.onclick = () => attachInput.click();
+    attachInput.onchange = () => {
+      addOverlayAttachmentFiles(attachInput.files);
+      attachInput.value = "";
+    };
+  }
+  if (textareaInput) {
+    textareaInput.addEventListener("paste", (e) => {
+      const files = Array.from(e.clipboardData?.files || []);
+      if (files.length > 0) {
+        e.preventDefault();
+        addOverlayAttachmentFiles(files);
+      }
+    });
+  }
+  if (inputDropzone) {
+    inputDropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      inputDropzone.classList.add("drag-over");
+    });
+    inputDropzone.addEventListener("dragleave", () => {
+      inputDropzone.classList.remove("drag-over");
+    });
+    inputDropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      inputDropzone.classList.remove("drag-over");
+      if (e.dataTransfer?.files?.length) {
+        addOverlayAttachmentFiles(e.dataTransfer.files);
+      }
+    });
+  }
 
   // ==========================================================================
   // Auto-resize Textarea
@@ -716,7 +816,7 @@
   // ==========================================================================
   // Render Assistant Message with Gemini Web Aesthetics & Super Action Button
   // ==========================================================================
-  function appendMessage(role, text) {
+  function appendMessage(role, text, attachments = []) {
     if (welcomeContainer) welcomeContainer.style.display = "none";
 
     const row = document.createElement("div");
@@ -725,7 +825,28 @@
     if (role === "user") {
       const bubble = document.createElement("div");
       bubble.className = "gemini-msg-bubble user";
-      bubble.textContent = text;
+      const txtEl = document.createElement("div");
+      txtEl.textContent = text;
+      bubble.appendChild(txtEl);
+      if (Array.isArray(attachments) && attachments.length > 0) {
+        const attWrap = document.createElement("div");
+        attWrap.className = "gemini-msg-attachments";
+        for (const att of attachments) {
+          if (att.kind === "inline" && att.mimeType?.startsWith("image/") && att.data) {
+            const img = document.createElement("img");
+            img.className = "gemini-msg-att-img";
+            img.src = `data:${att.mimeType};base64,${att.data}`;
+            img.alt = att.name;
+            attWrap.appendChild(img);
+          } else {
+            const chip = document.createElement("span");
+            chip.className = "gemini-att-chip";
+            chip.textContent = att.name;
+            attWrap.appendChild(chip);
+          }
+        }
+        bubble.appendChild(attWrap);
+      }
       row.appendChild(bubble);
     } else {
       // Gemini Avatar
@@ -922,14 +1043,20 @@
   // Prompt Execution: Send to Gemini Backend
   // ==========================================================================
   async function submitPrompt(customText = null) {
-    const text = (customText !== null ? customText : textareaInput.value).trim();
-    if (!text) return;
+    const rawText = (customText !== null ? customText : textareaInput.value).trim();
+    const sentAttachments = customText !== null ? [] : [...pendingAttachments];
+    if (!rawText && sentAttachments.length === 0) return;
 
-    appendMessage("user", text);
-    chatHistory.push({ role: "user", text });
+    const text = rawText || "Tolong analisis dan jelaskan isi lampiran berikut.";
+    appendMessage("user", text, sentAttachments);
+    chatHistory.push({ role: "user", text, attachments: sentAttachments });
     addHistoryItem(text);
 
     textareaInput.value = "";
+    if (customText === null) {
+      pendingAttachments = [];
+      renderPendingOverlayAttachments();
+    }
     autoResizeTextarea();
     sendBtn.disabled = true;
     statusText.textContent = "Gemini sedang menganalisis dokumen & menyusun jawaban...";
@@ -966,7 +1093,8 @@
         mode: "discuss",
         selectedContext: selected,
         pageProfile: profile,
-        isContinuation
+        isContinuation,
+        attachments: sentAttachments
       }, (res) => {
         sendBtn.disabled = false;
         if (chrome.runtime.lastError || !res?.success) {
@@ -1024,6 +1152,8 @@
   // New Chat Button
   btnNewChat.onclick = () => {
     chatHistory = [];
+    pendingAttachments = [];
+    renderPendingOverlayAttachments();
     messagesList.innerHTML = "";
     if (welcomeContainer) welcomeContainer.style.display = "flex";
     statusText.textContent = "Sesi baru dimulai. Siap menerima prompt.";
@@ -1035,6 +1165,8 @@
   // Clear Chat Button
   btnClearChat.onclick = () => {
     chatHistory = [];
+    pendingAttachments = [];
+    renderPendingOverlayAttachments();
     messagesList.innerHTML = "";
     historyList.innerHTML = "";
     recentPrompts = [];

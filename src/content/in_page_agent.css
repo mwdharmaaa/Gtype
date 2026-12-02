@@ -1065,6 +1065,98 @@
   margin-top: 4px;
 }
 
+/* Multimodal Attachments */
+.gemini-input-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gemini-attach-button {
+  background: none;
+  border: none;
+  color: #9aa0a6;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.gemini-attach-button:hover {
+  background-color: #303134;
+  color: #ffffff;
+}
+
+.gemini-input-card.drag-over {
+  border-color: #8ab4f8;
+  background-color: #232528;
+}
+
+.gemini-attachment-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.gemini-att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #282a2c;
+  border: 1px solid #3c4043;
+  color: #e8eaed;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.gemini-att-thumb {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.gemini-att-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gemini-att-remove {
+  background: none;
+  border: none;
+  color: #9aa0a6;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.gemini-att-remove:hover {
+  color: #ffffff;
+}
+
+.gemini-msg-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.gemini-msg-att-img {
+  max-width: 180px;
+  max-height: 130px;
+  border-radius: 8px;
+  border: 1px solid #3c4043;
+  object-fit: cover;
+}
+
 /* ==========================================================================
    PERMANENT SUPPRESSION: Google Docs Spell & Grammar Checkup Surface / Popups
    Menonaktifkan dan menyembunyikan total popup saran "Ejaan dan tata bahasa",

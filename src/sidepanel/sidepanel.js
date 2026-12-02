@@ -35,11 +35,110 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnHealthCalibrate = document.getElementById("btn-health-calibrate");
   const btnHealthFormatSkripsi = document.getElementById("btn-health-format-skripsi");
   const btnHealthFixPuebi = document.getElementById("btn-health-fix-puebi");
+  const attachBtn = document.getElementById("btn-attach-file");
+  const attachmentInput = document.getElementById("attachment-input");
+  const attachmentChipsBar = document.getElementById("attachment-chips-bar");
+  const promptDropzone = document.getElementById("prompt-dropzone");
 
   let currentMode = "discuss"; // "discuss" | "write"
-  let conversationHistory = []; // Array of { role: "user" | "model", text: string }
+  let conversationHistory = []; // Array of { role: "user" | "model", text: string, attachments?: array }
   let currentSelectionContext = "";
   let currentPageProfile = null;
+  let pendingAttachments = [];
+
+  function renderPendingAttachments() {
+    if (!attachmentChipsBar) return;
+    attachmentChipsBar.innerHTML = "";
+    if (pendingAttachments.length === 0) {
+      attachmentChipsBar.style.display = "none";
+      return;
+    }
+    attachmentChipsBar.style.display = "flex";
+    const fmtSize = globalThis.GTyipeAttachments?.formatSize || ((b) => `${b} B`);
+
+    pendingAttachments.forEach((att, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "attachment-chip";
+      if (att.kind === "inline" && att.mimeType?.startsWith("image/") && att.data) {
+        const img = document.createElement("img");
+        img.className = "attachment-chip-thumb";
+        img.src = `data:${att.mimeType};base64,${att.data}`;
+        img.alt = att.name;
+        chip.appendChild(img);
+      }
+      const nameEl = document.createElement("span");
+      nameEl.className = "attachment-chip-name";
+      nameEl.textContent = att.name;
+      nameEl.title = att.name;
+      chip.appendChild(nameEl);
+
+      const sizeEl = document.createElement("span");
+      sizeEl.className = "attachment-chip-size";
+      sizeEl.textContent = fmtSize(att.sizeBytes || 0);
+      chip.appendChild(sizeEl);
+
+      const rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = "attachment-chip-remove";
+      rmBtn.textContent = "x";
+      rmBtn.title = "Hapus lampiran";
+      rmBtn.onclick = () => {
+        pendingAttachments.splice(idx, 1);
+        renderPendingAttachments();
+      };
+      chip.appendChild(rmBtn);
+      attachmentChipsBar.appendChild(chip);
+    });
+  }
+
+  async function addAttachmentFiles(fileList) {
+    const utils = globalThis.GTyipeAttachments;
+    if (!utils || !fileList || fileList.length === 0) return;
+    try {
+      const processed = [];
+      for (const file of Array.from(fileList)) {
+        processed.push(await utils.processFile(file));
+      }
+      pendingAttachments = utils.validateAttachmentBatch(pendingAttachments, processed);
+      renderPendingAttachments();
+      footerStatus.textContent = `${pendingAttachments.length} lampiran siap dikirim.`;
+    } catch (err) {
+      footerStatus.textContent = `Lampiran gagal: ${err.message}`;
+    }
+  }
+
+  if (attachBtn && attachmentInput) {
+    attachBtn.onclick = () => attachmentInput.click();
+    attachmentInput.onchange = () => {
+      addAttachmentFiles(attachmentInput.files);
+      attachmentInput.value = "";
+    };
+  }
+  if (promptInput) {
+    promptInput.addEventListener("paste", (e) => {
+      const files = Array.from(e.clipboardData?.files || []);
+      if (files.length > 0) {
+        e.preventDefault();
+        addAttachmentFiles(files);
+      }
+    });
+  }
+  if (promptDropzone) {
+    promptDropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      promptDropzone.classList.add("drag-over");
+    });
+    promptDropzone.addEventListener("dragleave", () => {
+      promptDropzone.classList.remove("drag-over");
+    });
+    promptDropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      promptDropzone.classList.remove("drag-over");
+      if (e.dataTransfer?.files?.length) {
+        addAttachmentFiles(e.dataTransfer.files);
+      }
+    });
+  }
 
   // Mode Navigation
   function setMode(mode) {
@@ -232,19 +331,44 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Submit Prompt to Gemini (Multi-turn conversational or direct draft)
   async function submitPrompt(promptText) {
-    if (!promptText || promptText.trim().length === 0) return;
+    const rawText = String(promptText || "").trim();
+    const sentAttachments = [...pendingAttachments];
+    if (rawText.length === 0 && sentAttachments.length === 0) return;
     welcomeCard.style.display = "none";
 
-    const cleanPrompt = promptText.trim();
+    const cleanPrompt = rawText.length > 0 ? rawText : "Tolong analisis dan jelaskan isi lampiran berikut.";
 
-    // Render User Message Bubble
+    // Render User Message Bubble + Attachment Badges
     const userMsg = document.createElement("div");
     userMsg.className = "user-msg";
-    userMsg.textContent = cleanPrompt;
+    const textNode = document.createElement("div");
+    textNode.textContent = cleanPrompt;
+    userMsg.appendChild(textNode);
+    if (sentAttachments.length > 0) {
+      const attWrap = document.createElement("div");
+      attWrap.className = "user-msg-attachments";
+      for (const att of sentAttachments) {
+        if (att.kind === "inline" && att.mimeType?.startsWith("image/") && att.data) {
+          const thumb = document.createElement("img");
+          thumb.className = "user-msg-img-thumb";
+          thumb.src = `data:${att.mimeType};base64,${att.data}`;
+          thumb.alt = att.name;
+          attWrap.appendChild(thumb);
+        } else {
+          const tag = document.createElement("span");
+          tag.className = "attachment-chip";
+          tag.textContent = att.name;
+          attWrap.appendChild(tag);
+        }
+      }
+      userMsg.appendChild(attWrap);
+    }
     messagesList.appendChild(userMsg);
     userMsg.scrollIntoView({ behavior: "smooth" });
 
     promptInput.value = "";
+    pendingAttachments = [];
+    renderPendingAttachments();
     const activeModeLabel = currentMode === "discuss" ? "Mendiskusikan" : "Menulis draf";
     footerStatus.textContent = `GTyipe sedang memproses (${activeModeLabel})...`;
     sendBtn.disabled = true;
@@ -255,16 +379,18 @@ document.addEventListener("DOMContentLoaded", async () => {
         history: conversationHistory,
         mode: currentMode,
         selectedContext: currentSelectionContext,
-        pageProfile: currentPageProfile
+        pageProfile: currentPageProfile,
+        attachments: sentAttachments
       });
 
       // Update multi-turn session history
-      conversationHistory.push({ role: "user", text: cleanPrompt });
+      conversationHistory.push({ role: "user", text: cleanPrompt, attachments: sentAttachments });
       conversationHistory.push({ role: "model", text: responseText });
 
       const rawSpeed = parseInt(document.getElementById("setting-speed").value, 10);
       const speed = isNaN(rawSpeed) ? 0 : rawSpeed;
-      const sourceContext = [cleanPrompt, currentSelectionContext, currentPageProfile?.fullText]
+      const attTextContext = globalThis.GTyipeAttachments?.extractAttachmentSourceContext?.(sentAttachments) || "";
+      const sourceContext = [cleanPrompt, currentSelectionContext, currentPageProfile?.fullText, attTextContext]
         .filter(Boolean)
         .join("\n");
       const card = renderGeminiCard(responseText, speed, (status) => {
@@ -312,6 +438,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   clearChatBtn.onclick = () => {
     conversationHistory = [];
+    pendingAttachments = [];
+    renderPendingAttachments();
     messagesList.innerHTML = "";
     welcomeCard.style.display = "flex";
     footerStatus.textContent = "Riwayat percakapan dibersihkan.";
