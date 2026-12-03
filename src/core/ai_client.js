@@ -27,16 +27,48 @@ function normalizeGeminiModel(model) {
 export const AIClient = {
   normalizeGeminiModel,
 
-  async executeGemini({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45 }) {
+  async listGeminiModels(apiKey) {
+    if (!apiKey) return [];
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url);
+      if (!res || !res.ok) return [];
+      const data = await res.json().catch(() => ({}));
+      const raw = Array.isArray(data.models) ? data.models : [];
+      const blockedRe = /(?:embedding|imagen|veo|tts|robotics|aqa|bisect)/i;
+      const out = [];
+      for (const m of raw) {
+        const id = String(m?.name || "").replace(/^models\//i, "").trim();
+        const methods = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+        if (!id || !id.toLowerCase().startsWith("gemini-") || blockedRe.test(id)) continue;
+        if (methods.length > 0 && !methods.includes("generateContent")) continue;
+        out.push({ id, label: m?.displayName || id });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  },
+
+  async executeGemini({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45, retryDelayMs = 1200 }) {
     if (!apiKey) {
       throw new Error("API Key belum diisi. Masukkan Gemini API Key di tab Pengaturan.");
     }
 
     const chosenModel = normalizeGeminiModel(model);
 
-    // High availability fallback pool prioritizing Gemini 3.8+ models first
-    const fallbackPool = ["gemini-3.8-flash", "gemini-3.8-pro", "gemini-3.5-flash"];
+    // High availability fallback pool prioritizing Gemini 3.8+ / 4.x models before older backups
+    const fallbackPool = [
+      "gemini-3.8-flash",
+      "gemini-4-hydrogen",
+      "gemini-3.6-flash",
+      "gemini-3.8-pro",
+      "gemini-4-carbon",
+      "gemini-3.5-flash-lite",
+      "gemini-3.5-flash"
+    ];
     const modelsToTry = [chosenModel, ...fallbackPool.filter(m => m !== chosenModel)];
+    const triedSet = new Set();
 
     // Prepare contents array
     let contentsPayload = [];
@@ -46,14 +78,12 @@ export const AIClient = {
       contentsPayload = [{ role: "user", parts: [{ text: prompt || "" }] }];
     }
 
-    let lastError = null;
+    const failures = [];
 
-    for (const currentModel of modelsToTry) {
-      let attempt = 0;
+    const runSingleModel = async (currentModel) => {
+      triedSet.add(currentModel);
       const maxAttempts = 2;
-
-      while (attempt < maxAttempts) {
-        attempt++;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${apiKey}`;
         const payload = {
           contents: contentsPayload,
@@ -92,14 +122,6 @@ export const AIClient = {
             const errorData = await response.json().catch(() => ({}));
             const message = errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`;
 
-            // Handle temporary Google server 503 high demand or 429 rate spikes with backoff retry
-            const isHighDemand = response.status === 503 || response.status === 429 || message.toLowerCase().includes("high demand") || message.toLowerCase().includes("spikes in demand");
-            if (isHighDemand && attempt < maxAttempts) {
-              console.warn(`[GTyipe] ${currentModel} returned 503 high demand. Retrying in 1.5s (attempt ${attempt}/${maxAttempts})...`);
-              await new Promise(r => setTimeout(r, 1500));
-              continue;
-            }
-
             // If systemInstruction is rejected, try again without it
             if (payload.systemInstruction && message.toLowerCase().includes("systeminstruction")) {
               delete payload.systemInstruction;
@@ -111,11 +133,24 @@ export const AIClient = {
               if (retryRes.ok) {
                 const retryData = await retryRes.json();
                 const retryText = retryData.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (retryText) return retryText.trim();
+                if (retryText) return { ok: true, text: retryText.trim() };
               }
             }
 
-            throw new Error(`Gemini API Error (${currentModel}): ${message}`);
+            if (response.status === 401 || response.status === 403) {
+              return { ok: false, fatal: true, error: new Error(`Gemini API Key ditolak (${currentModel}): ${message}`) };
+            }
+
+            const isHighDemand = response.status === 503 || response.status === 429 || message.toLowerCase().includes("high demand") || message.toLowerCase().includes("spikes in demand");
+            if (isHighDemand && attempt < maxAttempts) {
+              console.warn(`[GTyipe] ${currentModel} returned ${response.status} high demand. Retrying in ${retryDelayMs}ms...`);
+              await new Promise(r => setTimeout(r, retryDelayMs * attempt));
+              continue;
+            }
+
+            const err = new Error(`Gemini API Error (${currentModel}, HTTP ${response.status}): ${message}`);
+            failures.push({ model: currentModel, status: response.status, highDemand: isHighDemand, message: err.message });
+            return { ok: false, fatal: false, error: err };
           }
 
           const data = await response.json();
@@ -123,24 +158,54 @@ export const AIClient = {
           const text = candidate?.content?.parts?.[0]?.text;
 
           if (!text) {
-            throw new Error(`Model ${currentModel} tidak menghasilkan respons teks yang valid.`);
+            const err = new Error(`Model ${currentModel} tidak menghasilkan respons teks yang valid.`);
+            failures.push({ model: currentModel, status: 200, highDemand: false, message: err.message });
+            return { ok: false, fatal: false, error: err };
           }
 
-          return text.trim();
+          return { ok: true, text: text.trim() };
         } catch (err) {
           clearTimeout(timeoutId);
-          if (err.name === "AbortError" || (err.message && err.message.toLowerCase().includes("abort"))) {
-            lastError = new Error("Permintaan timeout: Server AI membutuhkan waktu lebih lama untuk merespons permintaan ini. Silakan coba lagi.");
-          } else {
-            lastError = err;
-          }
-          console.warn(`[GTyipe] Request to ${currentModel} failed (attempt ${attempt}):`, lastError.message);
-          if (attempt >= maxAttempts) break;
+          const wrapped = (err.name === "AbortError" || (err.message && err.message.toLowerCase().includes("abort")))
+            ? new Error("Permintaan timeout: Server AI membutuhkan waktu lebih lama untuk merespons permintaan ini. Silakan coba lagi.")
+            : err;
+          failures.push({ model: currentModel, status: 0, highDemand: false, message: wrapped.message });
+          console.warn(`[GTyipe] Request to ${currentModel} failed (attempt ${attempt}):`, wrapped.message);
+          if (attempt >= maxAttempts) return { ok: false, fatal: false, error: wrapped };
         }
       }
+      return { ok: false, fatal: false, error: null };
+    };
+
+    for (const currentModel of modelsToTry) {
+      const outcome = await runSingleModel(currentModel);
+      if (outcome.ok) return outcome.text;
+      if (outcome.fatal) throw outcome.error;
     }
 
-    throw lastError || new Error("Gagal menghubungi layanan Gemini API.");
+    // Last resort: query live v1beta/models for any active generateContent models not yet tried
+    const liveModels = await this.listGeminiModels(apiKey);
+    let extraTried = 0;
+    for (const live of liveModels) {
+      if (triedSet.has(live.id)) continue;
+      if (extraTried >= 3) break;
+      extraTried++;
+      const outcome = await runSingleModel(live.id);
+      if (outcome.ok) return outcome.text;
+      if (outcome.fatal) throw outcome.error;
+    }
+
+    const primaryFail = failures[0];
+    const anyHighDemand = failures.some((f) => f.highDemand || f.status === 503 || f.status === 429);
+    if (anyHighDemand) {
+      throw new Error(
+        `Server Google Gemini (${chosenModel}) & model cadangan sedang padat (503 high demand). ` +
+        `Coba pindah ke Gemini 4 Hydrogen / Gemini 3.8 Pro atau klik Kirim Ulang beberapa detik lagi. ` +
+        `(${primaryFail?.message || "HTTP 503"})`
+      );
+    }
+
+    throw new Error(primaryFail?.message || "Gagal menghubungi layanan Gemini API.");
   },
 
   async executeOpenAI({ apiKey, model, prompt, messages, systemDirective, temperature = 0.45 }) {

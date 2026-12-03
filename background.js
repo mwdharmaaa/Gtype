@@ -66,6 +66,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "LIST_GEMINI_MODELS") {
+    (async () => {
+      try {
+        const settings = await StorageService.getSettings();
+        const models = await AIClient.listGeminiModels(settings.apiKey);
+        sendResponse({ success: true, models });
+      } catch (err) {
+        sendResponse({ success: false, models: [], error: err.message });
+      }
+    })();
+    return true;
+  }
+
   if (message.type === "EXECUTE_AGENT_PROMPT" || message.type === "ASK_GEMINI") {
     (async () => {
       try {

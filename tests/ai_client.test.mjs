@@ -142,6 +142,67 @@ test("AIClient validates missing keys, strips unsupported systemInstruction on r
     assert.ok(sentParts[0].text.includes("Catatan tambahan"));
     assert.deepEqual(sentParts[1], { inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" } });
     assert.deepEqual(sentParts[2], { inlineData: { mimeType: "application/pdf", data: "JVBERi0xLjQ=" } });
+
+    // Skip redundant retries on 404 and fall back cleanly to live v1beta/models discovery
+    calls.length = 0;
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url });
+      if (url.includes("/v1beta/models?key=")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            models: [
+              { name: "models/text-embedding-004", supportedGenerationMethods: ["embedContent"] },
+              { name: "models/gemini-4-hydrogen", displayName: "Gemini 4 Hydrogen", supportedGenerationMethods: ["generateContent"] }
+            ]
+          })
+        };
+      }
+      if (url.includes("gemini-4-hydrogen:generateContent")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ candidates: [{ content: { parts: [{ text: "Fallback hydrogen ok" }] } }] })
+        };
+      }
+      return {
+        ok: false,
+        status: 404,
+        statusText: "Not Found",
+        json: async () => ({ error: { message: "Model not found" } })
+      };
+    };
+
+    const listed = await AIClient.listGeminiModels("g-key");
+    assert.deepEqual(listed.map((m) => m.id), ["gemini-4-hydrogen"]);
+
+    calls.length = 0;
+    const discoveredRes = await AIClient.executeGemini({
+      apiKey: "g-key",
+      model: "gemini-3.8-flash",
+      prompt: "Tes"
+    });
+    assert.equal(discoveredRes, "Fallback hydrogen ok");
+    const firstModelHits = calls.filter((c) => c.url.includes("gemini-3.8-flash:generateContent")).length;
+    assert.equal(firstModelHits, 1, "404 Not Found should immediately skip to next model without retrying twice");
+
+    // When all models return 503 high demand, error message must name the chosen primary model clearly
+    globalThis.fetch = async (url) => {
+      if (url.includes("/v1beta/models?key=")) {
+        return { ok: true, status: 200, json: async () => ({ models: [] }) };
+      }
+      return {
+        ok: false,
+        status: 503,
+        statusText: "Service Unavailable",
+        json: async () => ({ error: { message: "This model is currently experiencing high demand." } })
+      };
+    };
+    await assert.rejects(
+      () => AIClient.executeGemini({ apiKey: "g-key", model: "gemini-3.8-flash", prompt: "Hi", retryDelayMs: 1 }),
+      (err) => err.message.includes("gemini-3.8-flash") && err.message.includes("503")
+    );
   } finally {
     globalThis.fetch = origFetch;
   }

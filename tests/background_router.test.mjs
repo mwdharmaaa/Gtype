@@ -33,6 +33,7 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
 
   const origGetSettings = StorageService.getSettings;
   const origSaveSettings = StorageService.saveSettings;
+  const origListModels = AIClient.listGeminiModels;
   const origChat = AIClient.generateChat;
   const origGen = AIClient.generate;
   const origMain = UiAgentService.executeMainWorldAction;
@@ -41,6 +42,7 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
   let savedPatch = null;
   StorageService.getSettings = async () => ({ provider: "gemini", apiKey: "k", model: "gemini-3.8-flash" });
   StorageService.saveSettings = async (patch) => { savedPatch = patch; return true; };
+  AIClient.listGeminiModels = async () => [{ id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" }, { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" }];
   AIClient.generateChat = async (s, opts) => `chat:${s.model}:${opts.prompt}`;
   AIClient.generate = async () => "refined-ok";
   UiAgentService.executeMainWorldAction = async (tabId, action) => ({ success: true, tabId, action });
@@ -69,6 +71,12 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
     assert.equal(saveSettingsRes.success, true);
     assert.equal(savedPatch.model, "gemini-3.8-pro");
 
+    const listRes = await new Promise((resolve) => {
+      onMessage({ type: "LIST_GEMINI_MODELS" }, {}, resolve);
+    });
+    assert.equal(listRes.success, true);
+    assert.equal(listRes.models.length, 2);
+
     const refRes = await new Promise((resolve) => {
       onMessage({ type: "REFINE_TEXT", text: "draft", refineType: "expand" }, {}, resolve);
     });
@@ -88,6 +96,7 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
   } finally {
     StorageService.getSettings = origGetSettings;
     StorageService.saveSettings = origSaveSettings;
+    AIClient.listGeminiModels = origListModels;
     AIClient.generateChat = origChat;
     AIClient.generate = origGen;
     UiAgentService.executeMainWorldAction = origMain;
