@@ -1,104 +1,85 @@
-# Ask Gemini for Google Docs (with Auto-Type)
+# GTyipe - Ask Gemini & Autonomous Auto-Type for Google Docs
 
-AI assistant modeled after the official Google Workspace **Ask Gemini** & **Help me write** in Google Docs, enhanced with **real-time autonomous typing** into the document. Built with Chrome Manifest V3.
+Chrome Manifest V3 extension (`"name": "GTyipe"`, `"version": "2.0.0"`, `default_title: "GTyipe for Google Docs"`) paired with a Google Apps Script companion (`apps-script/`), combining conversational drafting (`chat`, `discuss`, `write`), autonomous Kix editor typing/formatting, multimodal `.docx`/PDF/image attachment ingestion, and local stylometric AI detection.
 
 ## Key Features
 
-- **Ask Gemini Conversational Side Panel**: Ask questions about your active document, draft new sections, summarize findings, or polish prose.
-- **Autonomous Typing (Protokol: Langsung Selesai Satu Draf)**: Adopts the *Instant Whole Draft* protocol where document drafts are injected into Google Docs in a single pass with automatic page breaks (`Ctrl+Enter`) before every new chapter (`BAB`) so chapters never merge onto the previous chapter's page (see [TYPING_PROTOCOL.md](TYPING_PROTOCOL.md)).
-- **Live AI Format & Autonomous UI Engineering (`DocsFormatter` + `DocsUiDriver`)**: Beyond writing text, GTyipe AI outputs structured `<<<FORMAT_AKSI>>>` action plans and autonomously clicks/drives live Google Docs UI menus, submenus (e.g., `Sisipkan -> Batas halaman`), omnibox Menu Search (`Alt+/`), and MAIN-world scripting (`world: "MAIN"`) via its Extester-style UI driver (`menuSearch`, `clickMenuPath`, `clickUi`, `runAutonomousUi`), supporting typography, margins, page/section breaks, Find & Replace, native tables/TOC, header/footer text, native page numbering, and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
-- **In-Page "Help Me Write" Pill (`Alt+G`)**: A floating Gemini sparkle pill on Google Docs that pops up an inline prompt bar to generate drafts at your cursor.
-- **Doc Context Awareness**: Automatically reads the document title and current user selection to tailor answers.
-- **Instant Refine Actions**: Refine any generated response with single-click actions: *Persingkat*, *Perluas*, *Natural / Anti-Slop*, *Format Judul*, *Daftar Isi*, *Daftar Pustaka*, *PUEBI*, and *Dokter Dokumen*.
-- **Anti-AI-Slop Prose & Style Mirroring**: Enforces human sentence rhythm, bans Indonesian/English LLM cliché openers and empty filler buzzwords, mirrors the author's existing sentence cadence (`writingFingerprint`), audits cliché phrases in Dokter Dokumen, and strips filler openers before typing.
-- **Direct Insertion & Clipboard Sync**: Choose between *Ketik Otomatis* (live streaming), *Insert Langsung* (instant overwrite), or *Salin*.
+- **Three Side Panel Modes (`src/sidepanel/sidepanel.html`)**: `chat` (Mode Diskusi), `discuss` (Asisten Draf), and `write` (Tulis Langsung) backed by multi-turn `conversationHistory` and inline prompt editing (`src/shared/chat_edit_utils.js`).
+- **In-Page "Help Me Write" Pill (`Alt+G`)**: Floating overlay inside Google Docs (`src/content/in_page_agent.js`) for cursor-level drafting, selection refinement, and live format execution.
+- **Autonomous Typing (`TYPING_PROTOCOL.md`)**: Injects whole drafts in a single pass with automatic `Ctrl+Enter` page breaks before every new chapter (`BAB`), plus *Ketik Otomatis*, *Insert Langsung*, and clipboard sync.
+- **Live AI Format & Autonomous UI Engineering (`DocsFormatter` + `DocsUiDriver`)**: Emits structured `<<<FORMAT_AKSI>>>` plans and drives Google Docs menus, omnibox Menu Search (`Alt+/`), and MAIN-world scripting (`world: "MAIN"`) for margins, typography, page/section breaks, Find & Replace, native tables/TOC, header/footer text, native Roman/Arabic page numbering, and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
+- **Multimodal Attachments & Client-Side `.docx` Extraction (`src/shared/attachment_utils.js`)**: Drag-and-drop, clipboard paste, and file picker uploads (up to 5 files, 12 MB/file, 16 MB inline cap) supporting PNG/JPG/WebP/GIF images, PDFs, text/code files, and native browser `.docx` extraction.
+- **Local Forensic AI Detector ("Cek Pola AI" in `src/shared/ai_detector.js`)**: Runs locally with zero API calls to measure sentence count, word count, sentence-length standard deviation (burstiness), LLM cliché matches, opener repetition, and unverified numeric/citation claims.
+- **Anti-AI-Slop Prose & Style Mirroring (`src/core/anti_slop_directives.js`, `src/shared/anti_slop_rules.js`)**: Mirrors the document's `writingFingerprint` and enforces PUEBI/punctuation checks (`Dokter Dokumen`, `Persingkat`, `Perluas`, `Format Judul`, `Daftar Isi`, `Daftar Pustaka`, `PUEBI`).
+
+## Technology Stack and Functional Breakdown
+
+### 1. Core Languages and Standards
+- **JavaScript ES Modules (`background.js`, `src/core/*.js`, `src/sidepanel/{sidepanel,action_handlers,ai_detector_panel,diff_viewer,gemini_card}.js`, `tests/*.test.mjs`)**: Modular service worker, API clients, and side-panel controllers.
+- **Classic UMD/IIFE JavaScript (`src/shared/*.js`, `src/content/**/*.js`)**: Shared modules attach `globalThis.GTyipe*` plus CommonJS `module.exports` for Node testing; 32 ordered content scripts expose `window.*` APIs in the Google Docs tab. Zero bundler or `package.json`.
+- **Google Apps Script V8 (`apps-script/Code.js`, `Sidebar.html`, `appsscript.json`)**: Native Google Docs Add-on fallback using `DocumentApp`, `HtmlService`, `PropertiesService.getUserProperties()`, and `UrlFetchApp.fetch` to Gemini (`gemini-3.5-flash-lite` / `gemini-3.8-pro`) under scopes `documents.currentonly`, `script.container.ui`, and `script.external_request`.
+- **HTML5, CSS3, Bash, and PowerShell**: Material dark UI (`#121212`/`#1c1c1c`, system fonts, inline SVGs) and single-enter automation scripts.
+
+### 2. Chrome Manifest V3 Platform and APIs (`manifest.json`)
+- **Permissions**: `sidePanel`, `activeTab`, `storage`, `scripting`, `clipboardRead`, `clipboardWrite`.
+- **Host Permissions**: `https://docs.google.com/document/*`, `https://generativelanguage.googleapis.com/*`, `https://api.openai.com/*`.
+- **Background & Content Setup**: ES Module worker (`background.js`), side panel (`src/sidepanel/sidepanel.html`), 1 CSS (`in_page_agent.css` at `document_start`) + 32 ordered content scripts (`document_idle`) on `https://docs.google.com/document/*`.
+- **Chrome APIs Used**:
+  - `chrome.sidePanel.setPanelBehavior` / `chrome.sidePanel.open` & `chrome.action.onClicked`: Opens the side panel on toolbar click.
+  - `chrome.scripting.executeScript({ world: "MAIN" })` (`src/core/ui_agent_service.js`): Executes `mainWorldDomRunner` inside the Google Docs page JS context to drive `#docs-omnibox-toolbar` (`Alt+/`) and click Closure/GM3 Wiz controls.
+  - `chrome.tabs.query` / `chrome.tabs.sendMessage` & `chrome.runtime` (`onInstalled`, `onMessage`, `sendMessage`): Routes `GET_DOC_INFO`, `GET_SELECTED_TEXT`, `GET_PAGE_PROFILE`, `GET_DOC_HEALTH`, `CALIBRATE_TYPOGRAPHY`, `APPLY_FORMAT_ACTIONS`, `AUTO_FIX_PUEBI`, `RUN_AUTONOMOUS_UI_GOAL`, `AUTO_TYPE_REVISION`, `MOVE_CURSOR_TO`, `APPLY_REVISION`, `LIST_GEMINI_MODELS`, `EXECUTE_AGENT_PROMPT`, `ASK_GEMINI`, and `REFINE_TEXT`.
+  - `chrome.storage.local` & `chrome.storage.onChanged` (`src/core/storage_service.js`): Stores `provider`, `apiKey`, `model`, `academicStyle`, `temperature`, `autoCopyOnGenerate`, and `speed` (with `localStorage` fallback `docs_copilot_settings`).
+
+### 3. Google Docs Kix Automation and Client Binary Web APIs
+- **Kix Editor Input Pipeline (`src/content/typer/*`, `format/*`, `ui/*`)**: Targets `iframe.docs-texteventtarget-iframe` and dispatches synthetic `KeyboardEvent`, `PointerEvent`, `MouseEvent`, `InputEvent` (`beforeinput`/`input`), `ClipboardEvent("paste")` with `DataTransfer`, `document.execCommand("insertText")`, `navigator.clipboard.writeText`, state-guarded `#fontSizeInputElement` updates, and `MutationObserver` spellcheck popup suppression (`docsSpellWizCheckupSurface`).
+- **Native `.docx` Decompression (`src/shared/attachment_utils.js`)**: Parses ZIP End-of-Central-Directory / Central Directory headers using `DataView` and `Uint8Array`, decompresses `word/document.xml` in-browser via `DecompressionStream("deflate-raw")`, `Blob.stream()`, and `Response.text()`, and decodes UTF-8 XML text via `TextDecoder` without external ZIP libraries.
+
+### 4. AI Providers and Custom Response Protocols
+- **Google Gemini REST API v1beta (`src/core/ai_client.js`)**: Queries `GET /v1beta/models` for live model discovery and calls `POST /v1beta/models/<model>:generateContent` (`AbortController` 75s timeout, `maxOutputTokens: 32768`, `inlineData` multimodal payloads). Configured default is `gemini-3.8-flash` alongside `gemini-3.8-pro`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-3.6-flash`, automatic legacy upgrades (`normalizeGeminiModel()`), and fallback pool (`gemini-3.5-flash-lite`, `gemini-3.5-flash`).
+- **OpenAI Chat Completions (`src/core/ai_client.js`)**: Backend/storage support for `POST https://api.openai.com/v1/chat/completions` (`Bearer` auth, default `gpt-4o`, `max_tokens: 8192`, `provider: "openai"` in `storage_service.js`; not surfaced in the `sidepanel.html` dropdown).
+- **Structured Delimiters (`src/shared/response_parser.js`, `format_protocol.js`)**: Parses `<<<FORMAT_AKSI>>>`, `<<<KLARIFIKASI>>>`, `<<<DRAF_DOKUMEN>>>`, `[JUDUL_DOKUMEN]`, and `[JUDUL_1..3]`.
+
+### 5. Testing and Containerized Verification
+- **Node.js 22 Built-in Test Runner (`node:test`, `node:assert/strict`)**: 49 test files (`40` `.test.js` + `9` `.test.mjs`) verifying parsers, AI client routing, `.docx` decompression, AI detector heuristics, Kix typers/formatters, manifest integrity (zero emojis/em dashes), and Apps Script contracts.
+- **Isolated Docker Test Runner (`test.sh`)**: Runs `node --test tests/*.test.js tests/*.test.mjs` inside `node:22-bookworm` (`--network none --cpus="1.0" --memory="512m"`, falling back to host `node`).
 
 ## Project Structure
 
 ```text
 docs-paper-copilot/
-├── manifest.json              # Chrome Manifest V3 configuration
-├── background.js              # Background service worker (ES module)
-├── icons/                     # Extension icons (16px, 48px, 128px)
-├── docs/
-│   └── architecture.md        # System layers and content pipeline reference
-├── src/
-│   ├── shared/
-│   │   ├── anti_slop_rules.js      # AI cliché audit, style fingerprinting, and opener filter
-│   │   ├── format_presets.js       # Academic presets, aliases, and margin parsers
-│   │   ├── format_protocol_ext.js  # Extended format action normalizers and labels
-│   │   ├── format_protocol.js      # <<<FORMAT_AKSI>>> parser and action normalizer
-│   │   └── response_parser.js      # Shared draft/clarification/format response parser
-│   ├── content/
-│   │   ├── ui/
-│   │   │   ├── docs_ui_scanner.js         # Google Docs UI control and menu scanner
-│   │   │   └── docs_ui_driver.js          # Click/hover/omnibox and autonomous UI loop
-│   │   ├── typer/
-│   │   │   ├── editor_bridge.js           # Kix iframe/target locator and selection recovery
-│   │   │   ├── draft_parser.js            # Markdown cleaner, headings, TOC, and tables
-│   │   │   ├── keystroke_engine.js        # Keystroke descriptor map and input dispatch
-│   │   │   ├── toolbar_formatter.js       # Bold, font size, alignment, and page break UI
-│   │   │   └── cursor_navigator.js        # Header/footer safe exit and section navigation
-│   │   ├── format/
-│   │   │   ├── docs_dom_helpers.js         # Google Docs DOM/menu/dialog helpers
-│   │   │   ├── page_setup_formatter.js     # Page Setup margins, paper size, orientation
-│   │   │   ├── typography_formatter.js     # Font family, size, spacing, align, styles
-│   │   │   ├── page_number_formatter.js    # Native page numbering and page/section breaks
-│   │   │   ├── find_replace_formatter.js   # Find & replace, PUEBI auto-fix, targeted format
-│   │   │   ├── advanced_layout_formatter.js# Indentation options, lists, spacing, colors
-│   │   │   └── structure_inserter.js       # HTML/native tables, native TOC, header/footer text
-│   │   ├── learner/
-│   │   │   ├── style_auditor.js           # Typography, PUEBI, slop, and structure scorer
-│   │   │   ├── outline_extractor.js       # Outline builder and tone/genre classifier
-│   │   │   └── typography_detector.js     # Active font, size, margin, and spacing reader
-│   │   ├── docs_formatter.js # Format action orchestrator (window.DocsFormatter)
-│   │   ├── auto_typer.js     # Draft typing loop coordinator
-│   │   ├── page_learner.js   # Document profile and context coordinator
-│   │   ├── docs_observer.js  # Document metadata, selection reader, and spell suppressor
-│   │   ├── docs_bridge.js    # Text/format action bridge and toast notifications
-│   │   ├── in_page_agent.js  # In-page Gemini overlay and format execution
-│   │   └── in_page_agent.css # Google Workspace Material dark styling
-│   ├── core/
-│   │   ├── ai_client.js               # Google Gemini & OpenAI API integration
-│   │   ├── ui_agent_service.js        # MAIN-world scripting runner and UI step planner
-│   │   ├── anti_slop_directives.js    # Anti-AI-slop rules and author style-mirroring
-│   │   ├── format_prompt_directives.js# AI directives for live format engineering
-│   │   ├── prompt_templates.js        # Gemini system directives and refine prompts
-│   │   └── storage_service.js         # Persistent local storage for keys & settings
-│   └── sidepanel/
-│       ├── sidepanel.html     # Ask Gemini side panel interface
-│       ├── sidepanel.css      # Material dark theme stylesheet
-│       ├── sidepanel.js       # Conversation flow & event controller
-│       ├── gemini_card.js     # Response card component with action toolbar
-│       ├── action_handlers.js # Coordination between Docs, worker, and AI
-│       └── diff_viewer.js     # Text comparison visualizer
-├── tests/                     # Isolated Docker Node unit & integrity test suites
+├── manifest.json                   # MV3 config ("GTyipe" v2.0.0)
+├── background.js                   # ES Module service worker router
+├── README.md
+├── TYPING_PROTOCOL.md              # Instant Whole Draft & BAB page-break spec
+├── TEST_PUSH_VERIFICATION.md
+├── docs/architecture.md
+├── icons/                          # icon16.png, icon48.png, icon128.png
 ├── apps-script/
-│   ├── Code.js                # DocumentApp companion controller
-│   ├── Sidebar.html           # Native Docs Add-on sidebar UI
-│   └── appsscript.json        # Apps Script OAuth manifest
-├── runapp.sh                  # Single-enter dev runner (bash)
-├── runapp.ps1                 # Single-enter dev runner (PowerShell)
-├── test.sh                    # Automated Docker integrity & test runner (bash)
-└── test.ps1                   # Automated integrity check (PowerShell)
+│   ├── Code.js                     # Google Apps Script DocumentApp controller
+│   ├── Sidebar.html                # Native Docs Add-on sidebar UI
+│   └── appsscript.json             # OAuth scopes & V8 runtime manifest
+├── src/
+│   ├── shared/                     # 8 shared modules (ai_detector, attachment_utils, chat_edit_utils, anti_slop_rules, format_presets, format_protocol, format_protocol_ext, response_parser)
+│   ├── content/
+│   │   ├── ui/                     # docs_ui_scanner.js, docs_ui_driver.js
+│   │   ├── typer/                  # editor_bridge, draft_parser, keystroke_engine, toolbar_formatter, cursor_navigator
+│   │   ├── format/                 # docs_dom_helpers, page_setup, typography, page_number, find_replace, advanced_layout, structure_inserter
+│   │   ├── learner/                # full_text_collector, style_auditor, outline_extractor, typography_detector
+│   │   └── *.js / *.css            # docs_formatter, auto_typer, page_learner, docs_observer, docs_bridge, in_page_agent
+│   ├── core/                       # ai_client, ui_agent_service, anti_slop_directives, format_prompt_directives, prompt_templates, storage_service
+│   └── sidepanel/                  # sidepanel.{html,css,js}, action_handlers, ai_detector_panel, diff_viewer, gemini_card
+├── tests/                          # 49 Node.js unit & integrity suites (40 .test.js + 9 .test.mjs)
+├── runapp.sh / runapp.ps1
+└── test.sh   / test.ps1
 ```
 
-For architecture internals and module dependency order, see [docs/architecture.md](docs/architecture.md).
+## Quick Start & Testing
 
-## Quick Start (Chrome Extension)
+```bash
+# Launch isolated Chrome profile with GTyipe loaded on Google Docs
+./runapp.sh        # Linux / macOS (or .\runapp.ps1 on Windows)
 
-1. Navigate to your local clone of `docs-paper-copilot`.
-2. Launch Chrome with the extension preloaded:
-   - On Windows PowerShell:
-     ```powershell
-     .\runapp.ps1
-     ```
-   - On Linux/macOS:
-     ```bash
-     bash runapp.sh
-     ```
-3. Run the verification test suite inside Docker:
-   ```bash
-   ./test.sh
-   ```
-4. Open any Google Docs document, open the side panel or press `Alt+G`, configure your Gemini API Key in Settings, and start prompting.
+# Run full 49-file Node test suite in isolated Docker container
+./test.sh          # Linux / macOS
+.\test.ps1         # Windows file & manifest integrity check
+```
