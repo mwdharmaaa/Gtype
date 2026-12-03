@@ -78,25 +78,37 @@ export const ActionHandlers = {
     const tab = await this.getActiveTab();
     if (!tab?.id) throw new Error("Tab Google Docs tidak ditemukan.");
 
-    return chrome.tabs.sendMessage(tab.id, {
-      action: "APPLY_FORMAT_ACTIONS",
-      actions,
-      targetSection: options.targetSection || null,
-      keepSelection: Boolean(options.keepSelection)
-    });
+    try {
+      return await chrome.tabs.sendMessage(tab.id, {
+        action: "APPLY_FORMAT_ACTIONS",
+        actions,
+        targetSection: options.targetSection || null,
+        keepSelection: Boolean(options.keepSelection)
+      });
+    } catch (err) {
+      return { success: false, error: err?.message || "Tab Google Docs perlu di-refresh." };
+    }
   },
 
   async autoFixPuebi() {
     const tab = await this.getActiveTab();
     if (!tab?.id) throw new Error("Tab Google Docs tidak ditemukan.");
-    return chrome.tabs.sendMessage(tab.id, { action: "AUTO_FIX_PUEBI" });
+    try {
+      return await chrome.tabs.sendMessage(tab.id, { action: "AUTO_FIX_PUEBI" });
+    } catch (err) {
+      return { success: false, error: err?.message || "Tab Google Docs perlu di-refresh." };
+    }
   },
 
   async runAutonomousUiGoal(goal, maxSteps = 8) {
     if (!goal) throw new Error("Tujuan autopilot UI tidak boleh kosong.");
     const tab = await this.getActiveTab();
     if (!tab?.id) throw new Error("Tab Google Docs tidak ditemukan.");
-    return chrome.tabs.sendMessage(tab.id, { action: "RUN_AUTONOMOUS_UI_GOAL", goal, maxSteps });
+    try {
+      return await chrome.tabs.sendMessage(tab.id, { action: "RUN_AUTONOMOUS_UI_GOAL", goal, maxSteps });
+    } catch (err) {
+      return { success: false, error: err?.message || "Tab Google Docs perlu di-refresh." };
+    }
   },
 
   async autoTypeToDocs(text, speedMs = 0, targetSection = null, targetPosition = "end", formatActions = []) {
@@ -104,14 +116,18 @@ export const ActionHandlers = {
     const tab = await this.getActiveTab();
     if (!tab?.id) throw new Error("Tab Google Docs tidak ditemukan.");
 
-    return chrome.tabs.sendMessage(tab.id, {
-      action: "AUTO_TYPE_REVISION",
-      text,
-      speedMs: 0,
-      targetSection,
-      targetPosition,
-      formatActions
-    });
+    try {
+      return await chrome.tabs.sendMessage(tab.id, {
+        action: "AUTO_TYPE_REVISION",
+        text,
+        speedMs: 0,
+        targetSection,
+        targetPosition,
+        formatActions
+      });
+    } catch (err) {
+      return { success: false, error: err?.message || "Tab Google Docs perlu di-refresh." };
+    }
   },
 
   async moveCursor(query) {

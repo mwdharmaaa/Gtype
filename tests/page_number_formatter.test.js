@@ -374,3 +374,49 @@ test("PageNumberFormatter skips hidden dialogs, selects GM3 Wiz Footer + Dimulai
   assert.equal(dialogOpen, false, "Terapkan button must be clicked to close dialog");
   assert.equal(alignCalls, 0, "Must not overwrite whole essay body alignment when Canvas mode has no open header/footer DOM area");
 });
+
+test("PageNumberFormatter maps showOnFirstPage=false & startAt=1 to Docs Start at '0' so page 2 prints number 1, and checks runtime.lastError safely", async () => {
+  const env = setupPageNumberDocsEnv();
+  let lastErrorAccessed = false;
+  globalThis.chrome = {
+    runtime: {
+      id: "ext-id",
+      get lastError() {
+        lastErrorAccessed = true;
+        return { message: "Simulated transient disconnect" };
+      },
+      sendMessage(_msg, cb) {
+        cb(undefined);
+      }
+    }
+  };
+
+  delete globalThis.GTyipeDomHelpers;
+  delete globalThis.GTyipePageNumberFormatter;
+  delete globalThis.DocsFormatter;
+  delete require.cache[require.resolve("../src/content/format/docs_dom_helpers.js")];
+  delete require.cache[require.resolve("../src/content/format/page_number_formatter.js")];
+  delete require.cache[require.resolve("../src/content/docs_formatter.js")];
+  require("../src/content/format/docs_dom_helpers.js");
+  require("../src/content/format/typography_formatter.js");
+  require("../src/content/format/page_number_formatter.js");
+  require("../src/content/docs_formatter.js");
+
+  const res = await globalThis.DocsFormatter.applyActions([
+    { type: "insertPageNumbers", position: "footer", alignment: "center", showOnFirstPage: false, startAt: 1 }
+  ]);
+  assert.equal(res.success, true);
+  assert.equal(env.firstPageCheckbox.getAttribute("aria-checked"), "false");
+  assert.equal(env.startAtInput.value, "0", "Skipping page 1 and starting page 2 at 1 must write 0 into Docs 'Start at' box");
+
+  // Also test runtime.lastError read check on tryMainWorldMenuSearch fallback path
+  env.startAtInput.value = "1";
+  globalThis.document.getElementById = () => null;
+  globalThis.document.querySelector = () => null;
+  globalThis.document.querySelectorAll = () => [];
+  await globalThis.DocsFormatter.applyActions([
+    { type: "insertPageNumbers", position: "footer", alignment: "center", showOnFirstPage: false, startAt: 1 }
+  ]);
+  assert.equal(lastErrorAccessed, true, "Must inspect chrome.runtime.lastError inside sendMessage callback");
+  delete globalThis.chrome;
+});

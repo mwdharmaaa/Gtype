@@ -193,16 +193,22 @@
         }
       }
 
-      executeAutoType().then((res) => sendResponse(res));
+      executeAutoType()
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ success: false, error: err?.message || String(err) }));
       return true;
     }
 
     if (request.action === "MOVE_CURSOR_TO") {
       const { query } = request;
       if (window.CursorNavigator) {
-        window.CursorNavigator.moveToSection(query).then((moved) => {
-          sendResponse({ success: true, moved });
-        });
+        window.CursorNavigator.moveToSection(query)
+          .then((moved) => {
+            sendResponse({ success: true, moved });
+          })
+          .catch((err) => {
+            sendResponse({ success: false, error: err?.message || String(err) });
+          });
         return true;
       }
       sendResponse({ success: false, error: "CursorNavigator tidak tersedia." });

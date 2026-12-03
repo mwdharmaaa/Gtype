@@ -118,12 +118,17 @@
     );
     if (startRadio && startRadio.getAttribute?.("aria-checked") !== "true" && startRadio.checked !== true) {
       h.clickElement(startRadio);
+      await h.wait(25);
     }
 
     const startInput = Array.from(dialog.querySelectorAll("input[type='text'], input[type='number'], input:not([type])") || [])
       .find((inp) => inp.type !== "radio" && inp.type !== "checkbox");
     if (startInput && startAt !== undefined && startAt !== null) {
-      h.setInputValue(startInput, startAt);
+      const numStart = Number(startAt);
+      // In Google Docs, "Start at" assigns the number to Page 1 even when Page 1 is hidden;
+      // writing 0 makes Page 2 display 1 when "Show on first page" is unchecked.
+      const docsStartAt = (!showOnFirstPage && numStart === 1) ? 0 : numStart;
+      h.setInputValue(startInput, docsStartAt);
     }
 
     await h.wait(40);
@@ -171,10 +176,16 @@
   }
 
   async function tryMainWorldMenuSearch(query) {
-    if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return null;
+    if (typeof chrome === "undefined" || !chrome.runtime?.id || !chrome.runtime?.sendMessage) return null;
     try {
       return await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ type: "EXECUTE_MAIN_UI_ACTION", action: "menu_search", target: { query } }, (res) => resolve(res || null));
+        chrome.runtime.sendMessage(
+          { type: "EXECUTE_MAIN_UI_ACTION", action: "menu_search", target: { query } },
+          (res) => {
+            void chrome.runtime.lastError;
+            resolve(res || null);
+          }
+        );
       });
     } catch {
       return null;

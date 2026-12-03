@@ -39,7 +39,7 @@ ATURAN PENGGUNAAN BLOK <<<FORMAT_AKSI>>> ... <<<AKHIR_FORMAT_AKSI>>>:
 - setList: { "type": "setList", "listType": "bullet" | "numbered" | "none", "scope": "selection" | "current" }
 - setParagraphSpacing: { "type": "setParagraphSpacing", "removeBefore": true/false, "removeAfter": true/false, "spaceBeforePt": 0, "spaceAfterPt": 6, "scope": "document" | "selection" }
 - clearFormatting: { "type": "clearFormatting", "scope": "document" | "selection" }
-- insertPageNumbers: { "type": "insertPageNumbers", "position": "footer" | "header", "alignment": "center" | "right" | "left", "showOnFirstPage": true/false, "startAt": 1 }
+- insertPageNumbers: { "type": "insertPageNumbers", "position": "footer" | "header", "alignment": "center" | "right" | "left", "showOnFirstPage": true/false, "startAt": 1 } (Jika halaman pertama dilewati agar angka 1 muncul di halaman ke-2, isi "showOnFirstPage": false dan "startAt": 1; sistem otomatis mengisi 0 di dialog Docs agar halaman ke-2 dimulai dari 1)
 - removePageNumbers: { "type": "removePageNumbers", "position": "footer" | "header" | "both" }
 - insertBreak: { "type": "insertBreak", "breakType": "page" | "section_next_page" | "section_continuous" }
 - findAndReplace: { "type": "findAndReplace", "find": "kata lama", "replace": "kata baru", "matchCase": false, "replaceAll": true }

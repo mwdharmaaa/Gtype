@@ -1307,7 +1307,7 @@
   }
 
   function syncActiveModelSelect() {
-    if (!modelSelect || typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return;
+    if (!modelSelect || typeof chrome === "undefined" || !chrome.runtime?.id || !chrome.runtime?.sendMessage) return;
     try {
       chrome.runtime.sendMessage({ type: "GET_SETTINGS" }, (res) => {
         if (chrome.runtime.lastError || !res?.success) return;
@@ -1315,10 +1315,13 @@
         if (Array.from(modelSelect.options).some((o) => o.value === activeVal)) {
           modelSelect.value = activeVal;
         }
-        chrome.runtime.sendMessage({ type: "LIST_GEMINI_MODELS" }, (listRes) => {
-          if (chrome.runtime.lastError || !listRes?.success) return;
-          appendLiveModelsToSelect(modelSelect, listRes.models, activeVal);
-        });
+        if (!chrome.runtime?.id) return;
+        try {
+          chrome.runtime.sendMessage({ type: "LIST_GEMINI_MODELS" }, (listRes) => {
+            if (chrome.runtime.lastError || !listRes?.success) return;
+            appendLiveModelsToSelect(modelSelect, listRes.models, activeVal);
+          });
+        } catch {}
       });
     } catch {}
   }
@@ -1328,16 +1331,19 @@
       const nextModel = modelSelect.value;
       const label = modelSelect.options[modelSelect.selectedIndex]?.text || nextModel;
       statusText.textContent = `Model aktif diubah ke ${label}.`;
-      if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-        chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { model: nextModel } }, () => {
-          void chrome.runtime.lastError;
-        });
+      if (typeof chrome !== "undefined" && chrome.runtime?.id && chrome.runtime?.sendMessage) {
+        try {
+          chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { model: nextModel } }, () => {
+            void chrome.runtime.lastError;
+          });
+        } catch {}
       }
     };
   }
 
-  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
+  if (typeof chrome !== "undefined" && chrome.runtime?.id && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
+      if (!chrome?.runtime?.id) return;
       if (area === "local" && changes.model?.newValue && modelSelect) {
         const m = changes.model.newValue;
         if (Array.from(modelSelect.options).some((o) => o.value === m)) {
