@@ -192,8 +192,65 @@
     }
   }
 
-  async function insertPageNumbers({ position = "footer", alignment, showOnFirstPage = true, startAt = 1 }) {
+  async function applyFirstPageRomanNumeral({ position = "footer", alignment = "center", romanValue = "i" }) {
     const h = dom();
+    const token = /^[ivxlcdm]{1,6}$/i.test(String(romanValue || "").trim()) ? String(romanValue).trim() : "i";
+    const editor = document.querySelector?.(".kix-appview-editor");
+    if (editor && typeof editor.scrollTop === "number") {
+      editor.scrollTop = 0;
+    }
+    if (root.CursorNavigator?.moveToTop) {
+      await root.CursorNavigator.moveToTop();
+    } else {
+      h.dispatchEditorShortcut("Home", "Home", 36, { ctrlKey: true });
+    }
+    await h.wait(50);
+
+    const areaSel = position === "header" ? ".kix-page-header" : ".kix-page-footer";
+    const area = h.queryFirst(areaSel);
+    if (area) {
+      area.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, view: root }));
+      await h.wait(60);
+    }
+
+    const barVisible = Boolean(root.CursorNavigator?.findVisibleHeaderFooterBar?.());
+    if (!area && !barVisible) {
+      const openedHf = await openInsertSubmenu([/headers?\s*(?:&|and|dan)\s*footers?/i, /header\s*(?:&|dan)\s*footer/i]);
+      if (openedHf) {
+        const sideRe = position === "header" ? [/^header$/i, /\bheader\b/i] : [/^footer$/i, /\bfooter\b/i];
+        const sideItem = await h.waitForMenuItem(sideRe, 900);
+        if (sideItem) {
+          h.clickElement(sideItem);
+          await h.wait(70);
+        }
+      }
+    }
+
+    h.selectAllDocument();
+    h.dispatchEditorShortcut("Backspace", "Backspace", 8);
+    if (root.AutoTyper?.typeText) {
+      await root.AutoTyper.typeText(token, null, null, { allowHeaderFooter: true });
+    } else {
+      try {
+        document.execCommand?.("insertText", false, token);
+      } catch {}
+    }
+
+    if (alignment && root.GTyipeTypographyFormatter) {
+      h.selectAllDocument();
+      await root.GTyipeTypographyFormatter.setAlignment({ alignment, scope: "selection" });
+    }
+    h.dispatchEditorShortcut("Escape", "Escape", 27);
+    await h.wait(40);
+    if (root.CursorNavigator?.exitHeaderFooterIfActive) {
+      await root.CursorNavigator.exitHeaderFooterIfActive();
+    }
+    root.AutoTyper?.focusEditor?.();
+  }
+
+  async function insertPageNumbers({ position = "footer", alignment, showOnFirstPage = true, startAt = 1, firstPageRoman = false, romanValue = "i" }) {
+    const h = dom();
+    const effectiveShowFirst = firstPageRoman ? false : showOnFirstPage;
     const opened = await openInsertSubmenu(
       [/page\s*numbers?/i, /nomor\s*halaman/i],
       [/page\s*elements?/i, /elemen\s*halaman/i, /headers?\s*(?:&|and|dan)\s*footers?/i]
@@ -209,12 +266,14 @@
       if (searchRes?.success) {
         const dialog = await waitForPageNumbersDialog(h, 1200);
         if (dialog) {
-          const ok = await configurePageNumbersDialog(dialog, { position, showOnFirstPage, startAt });
+          const ok = await configurePageNumbersDialog(dialog, { position, showOnFirstPage: effectiveShowFirst, startAt });
           if (!ok) return { success: false, error: "Apply button not found in Page numbers dialog." };
           await alignAndExitHeaderFooter(alignment, position);
+          if (firstPageRoman) await applyFirstPageRomanNumeral({ position, alignment, romanValue });
           return { success: true };
         }
         await alignAndExitHeaderFooter(alignment, position);
+        if (firstPageRoman) await applyFirstPageRomanNumeral({ position, alignment, romanValue });
         return { success: true };
       }
       return { success: false, error: "Insert > Page numbers menu not found." };
@@ -225,7 +284,7 @@
       h.clickElement(moreOpts);
       const dialog = await waitForPageNumbersDialog(h, 1500);
       if (!dialog) return { success: false, error: "Page numbers dialog did not open." };
-      const ok = await configurePageNumbersDialog(dialog, { position, showOnFirstPage, startAt });
+      const ok = await configurePageNumbersDialog(dialog, { position, showOnFirstPage: effectiveShowFirst, startAt });
       if (!ok) return { success: false, error: "Apply button not found in Page numbers dialog." };
     } else {
       const presetRe = position === "header" ? /top|atas|header/i : /bottom|bawah|footer/i;
@@ -236,6 +295,9 @@
     }
 
     await alignAndExitHeaderFooter(alignment, position);
+    if (firstPageRoman) {
+      await applyFirstPageRomanNumeral({ position, alignment, romanValue });
+    }
     return { success: true };
   }
 

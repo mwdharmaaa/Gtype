@@ -203,3 +203,28 @@ test("partitionDraftFormatActions splits pre-draft setup and post-draft page num
   assert.ok(buckets.postDraft.some((a) => a.type === "insertPageNumbers"));
   assert.ok(buckets.postDraft.some((a) => a.type === "setFontFamily"));
 });
+
+test("insertPageNumbers normalizes Roman numeral options for first page cleanly", () => {
+  const act = FormatProtocol.normalizeFormatAction({
+    type: "insertPageNumbers",
+    position: "footer",
+    alignment: "center",
+    numberFormat: "roman_first",
+    romanValue: "ii"
+  });
+  assert.equal(act.firstPageRoman, true);
+  assert.equal(act.romanValue, "ii");
+  assert.equal(act.showOnFirstPage, false);
+  assert.equal(act.startAt, 1);
+
+  const invalidRoman = FormatProtocol.normalizeFormatAction({
+    type: "insertPageNumbers",
+    firstPageRoman: true,
+    romanValue: "Paragraph body sentence"
+  });
+  assert.equal(invalidRoman.firstPageRoman, true);
+  assert.equal(invalidRoman.romanValue, "i");
+
+  const desc = FormatProtocol.describeFormatAction(act);
+  assert.ok(desc.includes("Romawi (ii)"));
+});

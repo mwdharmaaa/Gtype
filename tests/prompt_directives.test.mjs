@@ -32,6 +32,8 @@ test("anti_slop_directives enforces human Indonesian academic prose style withou
 test("format_prompt_directives exposes native format action schemas for tables and page numbers", () => {
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("FORMAT_AKSI"));
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("insertPageNumbers"));
+  assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("firstPageRoman"));
+  assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("romanValue"));
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("insertTable"));
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("setHeaderFooterText"));
   assert.ok(FORMAT_ENGINEERING_DIRECTIVE.includes("runAutonomousUi"));

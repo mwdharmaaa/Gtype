@@ -86,9 +86,20 @@
         const position = (rawPos === "header" || rawPos === "atas") ? "header" : "footer";
         const defaultAlign = position === "header" ? "right" : "center";
         const alignment = raw.alignment || raw.align ? resolveAlignAlias(raw.alignment || raw.align) : defaultAlign;
-        const showOnFirstPage = raw.showOnFirstPage !== undefined ? Boolean(raw.showOnFirstPage) : true;
+        const rawFmt = String(raw.numberFormat || raw.format || "").trim().toLowerCase();
+        const firstPageRoman = Boolean(raw.firstPageRoman) || rawFmt === "roman" || rawFmt === "roman_first" || rawFmt === "romawi";
+        const rawRoman = String(raw.romanValue || raw.firstPageText || "").trim();
+        const romanValue = /^[ivxlcdm]{1,6}$/i.test(rawRoman) ? rawRoman : "i";
+        const showOnFirstPage = firstPageRoman
+          ? false
+          : (raw.showOnFirstPage !== undefined ? Boolean(raw.showOnFirstPage) : true);
         const startAt = Math.round(clampNumber(raw.startAt ?? 1, 0, 9999, 1));
-        return { type: "insertPageNumbers", position, alignment, showOnFirstPage, startAt };
+        const out = { type: "insertPageNumbers", position, alignment, showOnFirstPage, startAt };
+        if (firstPageRoman) {
+          out.firstPageRoman = true;
+          out.romanValue = romanValue;
+        }
+        return out;
       }
       case "removePageNumbers": {
         const rawPos = String(raw.position || "both").trim().toLowerCase();
@@ -185,6 +196,9 @@
       case "clearFormatting": return `Bersihkan Format (${scopeTxt})`;
       case "insertPageNumbers": {
         const posLabel = action.position === "header" ? "Header (Atas)" : "Footer (Bawah)";
+        if (action.firstPageRoman) {
+          return `Nomor Halaman: ${posLabel}, ${action.alignment}, hal 1 Romawi (${action.romanValue || "i"}), hal 2+ mulai ${action.startAt}`;
+        }
         const firstTxt = action.showOnFirstPage ? "tampil hal 1" : "lewati hal 1";
         return `Nomor Halaman: ${posLabel}, ${action.alignment}, mulai ${action.startAt} (${firstTxt})`;
       }

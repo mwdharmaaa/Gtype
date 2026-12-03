@@ -420,3 +420,51 @@ test("PageNumberFormatter maps showOnFirstPage=false & startAt=1 to Docs Start a
   assert.equal(lastErrorAccessed, true, "Must inspect chrome.runtime.lastError inside sendMessage callback");
   delete globalThis.chrome;
 });
+
+test("PageNumberFormatter puts Roman numeral 'i' on Page 1 first-page footer and Arabic 1+ starting on Page 2", async () => {
+  const env = setupPageNumberDocsEnv();
+  const typedCalls = [];
+  let scrolledTop = 500;
+  const fakeEditor = { scrollTop: scrolledTop };
+  const origQuerySelector = globalThis.document.querySelector;
+  globalThis.document.querySelector = (sel) => {
+    if (sel.includes("kix-appview-editor")) return fakeEditor;
+    return origQuerySelector(sel);
+  };
+  globalThis.AutoTyper = {
+    ...globalThis.AutoTyper,
+    async typeText(txt, _t, _i, opts) {
+      typedCalls.push({ txt, opts });
+      return true;
+    }
+  };
+
+  delete globalThis.GTyipeDomHelpers;
+  delete globalThis.GTyipePageNumberFormatter;
+  delete globalThis.DocsFormatter;
+  delete require.cache[require.resolve("../src/content/format/docs_dom_helpers.js")];
+  delete require.cache[require.resolve("../src/content/format/page_number_formatter.js")];
+  delete require.cache[require.resolve("../src/content/docs_formatter.js")];
+  require("../src/content/format/docs_dom_helpers.js");
+  require("../src/content/format/typography_formatter.js");
+  require("../src/content/format/page_number_formatter.js");
+  require("../src/content/docs_formatter.js");
+
+  const res = await globalThis.DocsFormatter.applyActions([
+    {
+      type: "insertPageNumbers",
+      position: "footer",
+      alignment: "center",
+      showOnFirstPage: false,
+      startAt: 1,
+      firstPageRoman: true,
+      romanValue: "i"
+    }
+  ]);
+
+  assert.equal(res.success, true);
+  assert.equal(env.firstPageCheckbox.getAttribute("aria-checked"), "false");
+  assert.equal(env.startAtInput.value, "0");
+  assert.ok(typedCalls.some((c) => c.txt === "i" && c.opts?.allowHeaderFooter === true), "Must type Roman numeral 'i' into Page 1 footer slot");
+  assert.equal(env.getLastAlign(), "center");
+});
