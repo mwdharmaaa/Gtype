@@ -154,7 +154,9 @@
               <select id="gemini-model-select" class="gemini-model-select" aria-label="Pilih model Gemini" title="Ganti model AI Gemini">
                 <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
                 <option value="gemini-3.8-pro">Gemini 3.8 Pro</option>
-                <option value="gemini-3.8-flash-lite">Gemini 3.8 Flash Lite</option>
+                <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
+                <option value="gemini-4-carbon">Gemini 4 Carbon</option>
+                <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
               </select>
             </div>
           </div>
@@ -1287,15 +1289,36 @@
     statusText.textContent = "Seluruh riwayat chat telah dibersihkan.";
   };
 
+  function appendLiveModelsToSelect(selectEl, models, selectedValue) {
+    if (!selectEl || !Array.isArray(models) || models.length === 0) return;
+    const existing = new Set(Array.from(selectEl.options).map((o) => o.value));
+    for (const m of models) {
+      if (!m?.id || existing.has(m.id)) continue;
+      if (/(?:gemini-1\.|gemini-2\.|gemini-3\.0|gemini-3\.5-flash$)/i.test(m.id)) continue;
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.label || m.id;
+      selectEl.appendChild(opt);
+      existing.add(m.id);
+    }
+    if (selectedValue && existing.has(selectedValue)) {
+      selectEl.value = selectedValue;
+    }
+  }
+
   function syncActiveModelSelect() {
     if (!modelSelect || typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return;
     try {
       chrome.runtime.sendMessage({ type: "GET_SETTINGS" }, (res) => {
-        if (chrome.runtime.lastError || !res?.success || !res.settings?.model) return;
-        const m = res.settings.model;
-        if (Array.from(modelSelect.options).some((o) => o.value === m)) {
-          modelSelect.value = m;
+        if (chrome.runtime.lastError || !res?.success) return;
+        const activeVal = res.settings?.model || "gemini-3.8-flash";
+        if (Array.from(modelSelect.options).some((o) => o.value === activeVal)) {
+          modelSelect.value = activeVal;
         }
+        chrome.runtime.sendMessage({ type: "LIST_GEMINI_MODELS" }, (listRes) => {
+          if (chrome.runtime.lastError || !listRes?.success) return;
+          appendLiveModelsToSelect(modelSelect, listRes.models, activeVal);
+        });
       });
     } catch {}
   }

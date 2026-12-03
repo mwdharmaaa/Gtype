@@ -165,8 +165,29 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Load Settings
   const settings = await StorageService.getSettings();
+  const sidepanelModelSelect = document.getElementById("setting-model");
   document.getElementById("setting-apikey").value = settings.apiKey || "";
-  document.getElementById("setting-model").value = settings.model || "gemini-3.8-flash";
+  if (sidepanelModelSelect) {
+    sidepanelModelSelect.value = settings.model || "gemini-3.8-flash";
+    if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: "LIST_GEMINI_MODELS" }, (listRes) => {
+        if (chrome.runtime.lastError || !listRes?.success || !Array.isArray(listRes.models)) return;
+        const existing = new Set(Array.from(sidepanelModelSelect.options).map((o) => o.value));
+        for (const m of listRes.models) {
+          if (!m?.id || existing.has(m.id)) continue;
+          if (/(?:gemini-1\.|gemini-2\.|gemini-3\.0|gemini-3\.5-flash$)/i.test(m.id)) continue;
+          const opt = document.createElement("option");
+          opt.value = m.id;
+          opt.textContent = m.label || m.id;
+          sidepanelModelSelect.appendChild(opt);
+          existing.add(m.id);
+        }
+        if (settings.model && existing.has(settings.model)) {
+          sidepanelModelSelect.value = settings.model;
+        }
+      });
+    }
+  }
   document.getElementById("setting-speed").value = settings.speed !== undefined ? String(settings.speed) : "0";
 
   if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
