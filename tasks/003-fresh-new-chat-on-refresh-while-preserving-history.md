@@ -13,9 +13,9 @@ updated_at: "2026-12-04"
 Fresh new chat on refresh while preserving history and eliminating omnibox/Kix errors
 
 ## Acceptance Criteria
-- [ ] Implementation completed
-- [ ] Tests green (zero mock theater)
-- [ ] Documentation updated
+- [x] `SessionHistoryUI.loadState({ autoHydrate: false })` opens a fresh chat on page refresh while rendering all saved sessions in **Riwayat Sesi**
+- [x] `CursorNavigator.moveToBottom` clicks the empty Canvas body even when `document.activeElement` is already the editor iframe, `EditorBridge.focusEditor` resets selections outside `contenteditable`, and `DocsUiScanner`/`DocsUiDriver` properly parse `:has-text(...)` omnibox rows without pressing blind `Enter`
+- [x] `bash test.sh` passes all 143 tests with zero regressions
 
 ## Context / Notes
 - Target files: 
