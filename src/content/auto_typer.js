@@ -302,6 +302,9 @@
         if (document.activeElement && typeof document.activeElement.blur === "function") {
           document.activeElement.blur();
         }
+        if (globalThis.GTyipeDocsUiDriver?.closeMenus) {
+          await globalThis.GTyipeDocsUiDriver.closeMenus({ onlyIfOpen: true });
+        }
 
         const nav = getCursorNavigator();
         this.focusEditor();

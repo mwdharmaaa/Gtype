@@ -164,3 +164,125 @@ test("EditorBridge.focusEditor blurs stray toolbar inputs before focusing editor
   assert.equal(targetFocused, true);
 });
 
+test("CursorNavigator.moveToBottom still clicks empty Canvas body even when document.activeElement already equals iframe", async () => {
+  let pageClicked = false;
+  const target = { isConnected: true, focus() {}, dispatchEvent() { return true; } };
+  const ifrDoc = { activeElement: target, body: target, getSelection: () => ({ rangeCount: 1 }), querySelector: () => target };
+  const iframe = { contentDocument: ifrDoc, contentWindow: { focus() {} } };
+
+  const pageWrapper = {
+    style: { display: "block", visibility: "visible" },
+    getBoundingClientRect: () => ({ left: 100, top: 80, width: 800, height: 1000, right: 900, bottom: 1080 }),
+    dispatchEvent(e) {
+      if (e.type === "click") pageClicked = true;
+      return true;
+    }
+  };
+
+  globalThis.window = globalThis;
+  globalThis.innerWidth = 1280;
+  globalThis.innerHeight = 800;
+  globalThis.Event = class { constructor(t, o = {}) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class extends globalThis.Event {};
+  globalThis.MouseEvent = class extends globalThis.Event {};
+  globalThis.PointerEvent = class extends globalThis.Event {};
+  globalThis.getComputedStyle = (el) => el?.style || { display: "block", visibility: "visible" };
+  globalThis.document = {
+    activeElement: iframe, // Already focused by AutoTyper.focusEditor() before moveToBottom!
+    body: target,
+    elementFromPoint: () => pageWrapper,
+    querySelector: (sel) => (sel.includes("texteventtarget") ? iframe : (sel.includes("kix-page-content-wrapper") ? pageWrapper : null)),
+    querySelectorAll: (sel) => (sel.includes("kix-page-content-wrapper") ? [pageWrapper] : [])
+  };
+
+  delete globalThis.AutoTyper;
+  delete globalThis.GTyipeCursorNavigator;
+  delete globalThis.CursorNavigator;
+  delete require.cache[require.resolve("../src/content/typer/cursor_navigator.js")];
+  const nav = require("../src/content/typer/cursor_navigator.js");
+
+  await nav.moveToBottom();
+  assert.equal(pageClicked, true, "Empty Canvas page must still be clicked to place Kix caret even when iframe was pre-focused");
+});
+
+test("EditorBridge.focusEditor resets selection when existing anchorNode sits outside contenteditable target", () => {
+  let rangeReset = 0;
+  const ifrBody = { tagName: "BODY" };
+  const editable = {
+    isConnected: true,
+    focus() {},
+    contains: (node) => node === editable
+  };
+  const selObj = {
+    rangeCount: 1,
+    anchorNode: ifrBody, // Pointing outside editable!
+    removeAllRanges() { this.rangeCount = 0; },
+    addRange() { rangeReset += 1; this.rangeCount = 1; this.anchorNode = editable; }
+  };
+  const ifrDoc = {
+    body: ifrBody,
+    getSelection: () => selObj,
+    createRange: () => ({ selectNodeContents() {}, collapse() {} }),
+    querySelector: (sel) => (sel.includes("contenteditable") ? editable : null)
+  };
+  const iframe = { contentDocument: ifrDoc, contentWindow: { focus() {} } };
+
+  globalThis.window = globalThis;
+  globalThis.document = {
+    activeElement: iframe,
+    body: { tagName: "BODY" },
+    querySelector: (sel) => (sel.includes("texteventtarget") ? iframe : null)
+  };
+
+  delete globalThis.GTyipeEditorBridge;
+  delete require.cache[require.resolve("../src/content/typer/editor_bridge.js")];
+  const bridge = require("../src/content/typer/editor_bridge.js");
+
+  bridge.focusEditor();
+  assert.equal(rangeReset, 1, "Must reset collapsed selection into editable target when anchorNode is outside");
+});
+
+test("DocsUiDriver.searchMenuAndRun does not press blind Enter and returns false when no autocomplete row matches", async () => {
+  let enterPressed = false;
+  const omniInput = {
+    id: "docs-omnibox-input",
+    value: "",
+    style: { display: "block", visibility: "visible" },
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({ left: 10, top: 10, width: 120, height: 24 }),
+    focus() {},
+    select() {},
+    dispatchEvent(e) {
+      if (e.type === "keydown" && e.key === "Enter") enterPressed = true;
+      return true;
+    }
+  };
+
+  globalThis.window = globalThis;
+  globalThis.PointerEvent = class { constructor(t, o) { this.type = t; Object.assign(this, o); } };
+  globalThis.MouseEvent = class { constructor(t, o) { this.type = t; Object.assign(this, o); } };
+  globalThis.KeyboardEvent = class { constructor(t, o) { this.type = t; Object.assign(this, o); } };
+  globalThis.Event = class { constructor(t, o) { this.type = t; Object.assign(this, o); } };
+  globalThis.getComputedStyle = () => ({ display: "block", visibility: "visible" });
+  globalThis.document = {
+    activeElement: omniInput,
+    body: { dispatchEvent() { return true; } },
+    dispatchEvent() { return true; },
+    getElementById: (id) => (id === "docs-omnibox-input" ? omniInput : null),
+    querySelector: (sel) => (sel.includes("docs-omnibox-input") ? omniInput : null),
+    querySelectorAll: (sel) => (sel.includes("docs-omnibox-input") ? [omniInput] : [])
+  };
+
+  delete globalThis.GTyipeDocsUiScanner;
+  delete globalThis.GTyipeDocsUiDriver;
+  delete require.cache[require.resolve("../src/content/ui/docs_ui_scanner.js")];
+  delete require.cache[require.resolve("../src/content/ui/docs_ui_driver.js")];
+  require("../src/content/ui/docs_ui_scanner.js");
+  const driver = require("../src/content/ui/docs_ui_driver.js");
+
+  const res = await driver.searchMenuAndRun("Times New Roman");
+  assert.equal(enterPressed, false, "Must NOT press blind Enter when no omnibox match row appeared");
+  assert.equal(res.success, false, "Must return success: false when no match row found");
+});
+
+

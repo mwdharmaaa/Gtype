@@ -125,6 +125,7 @@
       if (hasDocSelection && options.keepSelection !== true) {
         dom.collapseSelectionToEnd();
       }
+      await root.GTyipeDocsUiDriver?.closeMenus?.();
       root.AutoTyper?.focusEditor?.();
       root.PageLearner?.learnPage?.();
 

@@ -106,7 +106,14 @@
     if (trimmed.startsWith("text=")) {
       return findByText(trimmed.slice(5).replace(/^['"]|['"]$/g, "").trim(), options);
     }
-    const textPseudo = trimmed.match(/^(.*?):(?:has-text|contains)\((['"]?)(.*?)\2\)$/);
+    if (/:(?:has-text|contains)\(/i.test(trimmed) && trimmed.includes(",")) {
+      for (const part of trimmed.split(/\s*,\s*/)) {
+        const hit = resolveOnce(part, options);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    const textPseudo = trimmed.match(/^(.*?):(?:has-text|contains)\((['"]?)([^)]*?)\2\)$/);
     if (textPseudo) {
       const baseSel = textPseudo[1].trim();
       return findByText(textPseudo[3], baseSel ? { ...options, baseSelector: baseSel } : options);

@@ -92,7 +92,18 @@
     return true;
   }
 
-  async function closeMenus() {
+  async function closeMenus(options = {}) {
+    if (options?.onlyIfOpen) {
+      const sc = getScanner();
+      const openMenu = sc
+        ? await sc.findUiElement(".goog-menu, [role='menu'], #docs-omnibox-input", 0)
+        : null;
+      const activeInToolbar = Boolean(document.activeElement?.closest?.("#docs-chrome, #docs-omnibox-input, [role='menu'], .goog-menu"));
+      if (!openMenu && !activeInToolbar) {
+        root.GTyipeDomHelpers?.dismissStrayHeadingMenus?.(document);
+        return;
+      }
+    }
     if (document.activeElement && document.activeElement !== document) {
       pressKey("Escape", {}, document.activeElement);
     }
@@ -159,10 +170,8 @@
       await wait(60);
       return { success: true, method: "menu_search" };
     }
-    pressKey("Enter", {}, input);
-    await wait(60);
     await closeMenus();
-    return { success: true, method: "menu_search" };
+    return { success: false, error: `Omnibox item not found: ${query}` };
   }
 
   async function executeUiStep(step = {}) {

@@ -177,6 +177,7 @@
       input.dispatchEvent(new KeyboardEvent("keydown", enterOpts));
       input.dispatchEvent(new KeyboardEvent("keypress", enterOpts));
       input.dispatchEvent(new KeyboardEvent("keyup", enterOpts));
+      if (typeof input.blur === "function") input.blur();
       return true;
     } catch (err) {
       console.warn("[ToolbarFormatter] setDirectFontSizeInput warning:", err);
@@ -346,8 +347,10 @@
 
   function getHeadingStyleSelect() {
     try {
-      return document.getElementById("headingStyleSelect") ||
+      const candidate = document.getElementById("headingStyleSelect") ||
         document.querySelector("#headingStyleSelect, [aria-label*='Styles'], [aria-label*='Gaya paragraf'], [aria-label*='Gaya teks']");
+      if (!candidate || !isStyleItemActuallyVisible(candidate)) return null;
+      return candidate;
     } catch {
       return null;
     }

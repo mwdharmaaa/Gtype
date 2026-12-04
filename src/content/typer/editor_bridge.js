@@ -61,7 +61,11 @@
       }
       const ifrDoc = iframe?.contentDocument || iframe?.contentWindow?.document;
       const sel = ifrDoc?.getSelection?.();
-      if (sel && sel.rangeCount === 0 && target && ifrDoc?.createRange) {
+      const anchorInside = Boolean(
+        sel && sel.rangeCount > 0 && target &&
+        (!sel.anchorNode || sel.anchorNode === target || target.contains?.(sel.anchorNode))
+      );
+      if (sel && !anchorInside && target && ifrDoc?.createRange) {
         const range = ifrDoc.createRange();
         range.selectNodeContents(target);
         range.collapse(false);
