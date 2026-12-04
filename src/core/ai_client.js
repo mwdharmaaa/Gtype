@@ -426,6 +426,7 @@ export const AIClient = {
         const out = [];
         if (Array.isArray(history)) {
           for (const item of history) {
+            if (!item || typeof item !== "object") continue;
             const role = (item.role === "model" || item.role === "assistant") ? "model" : "user";
             const text = item.text || item.content || "";
             const itemAtts = Array.isArray(item.attachments) ? item.attachments : [];
@@ -433,7 +434,9 @@ export const AIClient = {
               const parts = (role === "user" && itemAtts.length > 0 && attUtils?.buildGeminiParts)
                 ? attUtils.buildGeminiParts(text, itemAtts)
                 : [{ text }];
-              out.push({ role, parts });
+              if (Array.isArray(parts) && parts.length > 0) {
+                out.push({ role, parts });
+              }
             }
           }
         }
@@ -509,6 +512,7 @@ export const AIClient = {
     const messages = [];
     if (Array.isArray(history)) {
       for (const item of history) {
+        if (!item || typeof item !== "object") continue;
         const role = (item.role === "assistant" || item.role === "model") ? "assistant" : "user";
         const rawText = item.text || item.content || "";
         const itemAtts = Array.isArray(item.attachments) ? item.attachments : [];

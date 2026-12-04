@@ -56,11 +56,38 @@ export const OPENAI_AGENT_TOOLS = AGENT_FUNCTION_DECLARATIONS.map((fn) => ({
   }
 }));
 
-async function runToolCall(name, args = {}, tracker = { queries: [], sources: [], seenUris: new Set() }) {
+function normalizeToolArgs(rawArgs) {
+  if (rawArgs && typeof rawArgs === "object") return rawArgs;
+  if (typeof rawArgs === "string") {
+    try {
+      const parsed = JSON.parse(rawArgs);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+async function runToolCall(name, rawArgs = {}, tracker = { queries: [], sources: [], seenUris: new Set(), seenCallKeys: new Set() }) {
+  const args = normalizeToolArgs(rawArgs);
+  if (!tracker.seenCallKeys) tracker.seenCallKeys = new Set();
+
   if (name === "search_web") {
     const query = String(args.query || "").trim();
     const focus = String(args.focus || "web").trim();
-    if (query) tracker.queries.push(query);
+    const callKey = `search::${query.toLowerCase()}::${focus.toLowerCase()}`;
+    if (query && tracker.seenCallKeys.has(callKey)) {
+      return {
+        query,
+        results: tracker.sources.map((s) => ({ title: s.title, url: s.uri })),
+        note: "Kueri ini sudah dijalankan sebelumnya. Gunakan kata kunci berbeda atau langsung susun jawaban akhir dari hasil yang sudah ada."
+      };
+    }
+    if (query) {
+      tracker.seenCallKeys.add(callKey);
+      tracker.queries.push(query);
+    }
     const res = await WebResearchService.searchWeb({ query, focus });
     for (const s of res.sources || []) {
       const key = (s.uri || "").toLowerCase();
@@ -76,6 +103,11 @@ async function runToolCall(name, args = {}, tracker = { queries: [], sources: []
 
   if (name === "fetch_webpage") {
     const url = String(args.url || "").trim();
+    const callKey = `fetch::${url.toLowerCase()}`;
+    if (url && tracker.seenCallKeys.has(callKey)) {
+      return { ok: true, url, note: "Halaman ini sudah dibaca sebelumnya." };
+    }
+    if (url) tracker.seenCallKeys.add(callKey);
     const page = await WebResearchService.fetchWebpage(url);
     if (page.ok && url && !tracker.seenUris.has(url.toLowerCase())) {
       tracker.seenUris.add(url.toLowerCase());
