@@ -67,3 +67,71 @@ test("WebResearchService detects reference/browsing queries and aggregates Cross
     globalThis.fetch = origFetch;
   }
 });
+
+test("WebResearchService strips Indonesian slang like 'cariin' and falls back to paper/history topic, plus SSRF-safe fetchWebpage", async () => {
+  const q1 = WebResearchService.buildSearchQuery(
+    "coba cariin daftar pustaka yang relevan",
+    {
+      docTitle: "Dokumen tanpa judul",
+      outline: ["BAB I PENDAHULUAN", "BAB II TINJAUAN PUSTAKA"],
+      fullText: "Fermentasi susu sapi menjadi yoghurt dengan bakteri asam laktat Lactobacillus bulgaricus."
+    },
+    [{ role: "user", text: "buat laporan praktikum pembuatan yogurt anak smp" }]
+  );
+  assert.equal(/\bcariin\b/i.test(q1), false, `Must never search conversational word 'cariin', got: ${q1}`);
+  assert.ok(/yoghurt|yogurt|fermentasi|lactobacillus/i.test(q1), `Expected topic keywords from doc/history, got: ${q1}`);
+
+  // SSRF guard rejects localhost/private IPs
+  const blockedLocal = await WebResearchService.fetchWebpage("http://127.0.0.1:8080/secret");
+  assert.equal(blockedLocal.ok, false);
+  const blockedLan = await WebResearchService.fetchWebpage("http://192.168.1.5/admin");
+  assert.equal(blockedLan.ok, false);
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (url.includes("html.duckduckgo.com")) {
+      return {
+        ok: true,
+        text: async () => '<a class="result__a" href="https://kemdikbud.go.id/biotek">Bioteknologi Pangan Yoghurt</a><a class="result__snippet">Fermentasi susu oleh Lactobacillus bulgaricus.</a>'
+      };
+    }
+    if (url.includes("googleapis.com/books")) {
+      return {
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              volumeInfo: {
+                title: "Ilmu Pengetahuan Alam SMP/MTs Kelas IX",
+                authors: ["Siti Zubaidah"],
+                publishedDate: "2018",
+                publisher: "Kemendikbud",
+                infoLink: "https://books.google.com/books?id=ipa9"
+              }
+            }
+          ]
+        })
+      };
+    }
+    if (url.includes("kemdikbud.go.id")) {
+      return {
+        ok: true,
+        text: async () => "<html><head><title>Bioteknologi Pangan</title><script>evil()</script></head><body><h1>Yoghurt</h1><p>Bakteri asam laktat mengubah laktosa menjadi asam laktat.</p></body></html>"
+      };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  try {
+    const webRes = await WebResearchService.searchWeb({ query: "bioteknologi pangan yoghurt", focus: "web" });
+    assert.ok(webRes.sources.some((s) => s.uri === "https://kemdikbud.go.id/biotek"));
+    assert.ok(webRes.sources.some((s) => s.uri === "https://books.google.com/books?id=ipa9"));
+
+    const pageRes = await WebResearchService.fetchWebpage("https://kemdikbud.go.id/biotek");
+    assert.equal(pageRes.ok, true);
+    assert.ok(pageRes.text.includes("Bakteri asam laktat"));
+    assert.equal(pageRes.text.includes("evil()"), false);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

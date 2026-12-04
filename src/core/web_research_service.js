@@ -1,27 +1,28 @@
 /**
- * GTyipe - Academic & Web Research Service
- * Queries Crossref, OpenAlex, and Wikipedia APIs to ground bibliography and factual claims
- * when native Gemini search grounding is unavailable or OpenAI is active.
+ * GTyipe - Autonomous Academic & Web Research Service
+ * Queries DuckDuckGo, Google Books, Crossref, OpenAlex, Wikipedia, and reads public URLs
+ * with strict SSRF protection and smart topic extraction from paper/history context.
  */
 
 const SEARCH_INTENT_RE =
-  /\b(cari(?:kan|lah)?|browsing|browse|search|referensi|daftar\s+pustaka|kepustakaan|sumber(?:\s+nyata|\s+terpercaya|\s+relevan|\s+ilmiah)?|jurnal|buku|artikel|penelitian\s+terdahulu|sitasi|doi|tautan|link|url|berita|terbaru|fakta|statistik|kemdikbud|scholar)\b/i;
+  /\b(cari(?:kan|lah|in)?|nyari(?:in)?|browsing|browse|search|referensi|daftar\s+pustaka|dapus|kepustakaan|sumber(?:\s+nyata|\s+terpercaya|\s+relevan|\s+ilmiah)?|jurnal|buku|artikel|penelitian\s+terdahulu|sitasi|doi|tautan|link|url|berita|terbaru|fakta|statistik|kemdikbud|scholar)\b/i;
 
 const FORMAT_ONLY_RE =
   /^\s*(?:rapikan|ubah|ganti|atur|set|terapkan|jadikan)\s+(?:spasi|margin|font|ukuran|rata|nomor\s+halaman)\b/i;
 
 const STOPWORDS_RE =
-  /\b(tolong|coba|kamu|aku|saya|anda|untuk|daftar|pustakanya|pustaka|carikan|cari|aja|saja|yang|relevan|sama|dengan|isi|tulisan|kamua|buat|sumber|referensi|dari|tentang|mengenai|browsing|search|mohon|dong|ya|itu|ini)\b/gi;
+  /\b(tolong(?:in)?|coba|kamu|kamua|aku|saya|anda|kita|untuk|buat(?:in|kan)?|bikin(?:in)?|kasih|daftar|pustaka(?:nya)?|dapus|kepustakaan|cari(?:kan|lah|in)?|nyari(?:in)?|bantuin|bantu|aja|saja|yang|relevan|sesuai|sama|dengan|isi|tulisan|naskah|dokumen|paper(?:nya)?|laporan|topik|sumber(?:nya)?|referensi(?:nya)?|dari|tentang|mengenai|browsing|browse|search|mohon|dong|ya|sih|nih|itu|ini|sekarang|langsung|aja|lebih|bagus|lengkap|tanpa|judul)\b/gi;
 
-async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
+const BLOCKED_HOST_RE =
+  /^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[::1\]|::1|.*\.local)$/i;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
   const controller = new AbortController();
   const timer = setTimeout(() => {
     try { controller.abort(); } catch {}
   }, timeoutMs);
   try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return null;
-    return await res.json();
+    return await fetch(url, { credentials: "omit", ...options, signal: controller.signal });
   } catch {
     return null;
   } finally {
@@ -29,20 +30,141 @@ async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
   }
 }
 
-function buildSearchQuery(prompt, pageProfile = null) {
-  const cleaned = String(prompt || "")
+async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
+  const res = await fetchWithTimeout(url, {}, timeoutMs);
+  if (!res || !res.ok) return null;
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function extractCleanTokens(raw) {
+  return String(raw || "")
     .replace(/https?:\/\/\S+/gi, " ")
     .replace(/[^\p{L}\p{N}\s-]/gu, " ")
     .replace(STOPWORDS_RE, " ")
+    .replace(/\b\d+\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
 
-  const title = String(pageProfile?.docTitle || "")
+function buildSearchQuery(prompt, pageProfile = null, history = []) {
+  const cleanedPrompt = extractCleanTokens(prompt);
+  if (cleanedPrompt.split(/\s+/).filter((w) => w.length >= 3).length >= 2) {
+    return cleanedPrompt.slice(0, 140);
+  }
+
+  const parts = [];
+  if (cleanedPrompt) parts.push(cleanedPrompt);
+
+  const rawTitle = String(pageProfile?.docTitle || "")
     .replace(/dokumen\s+(?:tanpa\s+judul|google\s+docs)/i, "")
     .trim();
+  const cleanTitle = extractCleanTokens(rawTitle);
+  if (cleanTitle) parts.push(cleanTitle);
 
-  const combined = cleaned.length >= 12 ? cleaned : `${cleaned} ${title}`.trim();
-  return (combined || title || "bioteknologi fermentasi").slice(0, 140).trim();
+  if (Array.isArray(pageProfile?.outline) && pageProfile.outline.length > 0) {
+    const cleanOutline = extractCleanTokens(
+      pageProfile.outline
+        .filter((h) => !/^(?:BAB\s+[IVXLCDM]+|DAFTAR\s+(?:ISI|PUSTAKA)|KATA\s+PENGANTAR)$/i.test(String(h).trim()))
+        .slice(0, 4)
+        .join(" ")
+    );
+    if (cleanOutline) parts.push(cleanOutline);
+  }
+
+  const docBody = extractCleanTokens(String(pageProfile?.fullText || "").slice(0, 500));
+  if (docBody) parts.push(docBody);
+
+  if (parts.join(" ").trim().length < 12 && Array.isArray(history) && history.length > 0) {
+    const recentHistory = history
+      .slice(-4)
+      .map((m) => extractCleanTokens(String(m?.text || m?.content || "").slice(0, 260)))
+      .filter(Boolean)
+      .join(" ");
+    if (recentHistory) parts.push(recentHistory);
+  }
+
+  const dedupedWords = [];
+  const seen = new Set();
+  for (const word of parts.join(" ").split(/\s+/)) {
+    const low = word.toLowerCase();
+    if (word.length < 3 || seen.has(low)) continue;
+    seen.add(low);
+    dedupedWords.push(word);
+    if (dedupedWords.length >= 8) break;
+  }
+
+  return dedupedWords.join(" ").slice(0, 140).trim() || "referensi karya ilmiah";
+}
+
+function unwrapDuckDuckGoHref(rawHref) {
+  const href = String(rawHref || "").trim();
+  if (!href) return "";
+  if (href.includes("uddg=")) {
+    try {
+      const u = new URL(href.startsWith("//") ? `https:${href}` : href, "https://html.duckduckgo.com");
+      const target = u.searchParams.get("uddg");
+      if (target && /^https?:\/\//i.test(target)) return target;
+    } catch {}
+  }
+  return /^https?:\/\//i.test(href) ? href : "";
+}
+
+function decodeHtmlEntities(str) {
+  return String(str || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ");
+}
+
+async function queryDuckDuckGo(query) {
+  const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+  const res = await fetchWithTimeout(url, {}, 5000);
+  if (!res || !res.ok) return [];
+  const html = await res.text().catch(() => "");
+  if (!html) return [];
+
+  const results = [];
+  const linkRe = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  const snippetRe = /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
+  const snippets = [];
+  let sm;
+  while ((sm = snippetRe.exec(html)) !== null) {
+    snippets.push(decodeHtmlEntities((sm[1] || sm[2] || "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim());
+  }
+
+  let m;
+  let idx = 0;
+  while ((m = linkRe.exec(html)) !== null && results.length < 5) {
+    const uri = unwrapDuckDuckGoHref(decodeHtmlEntities(m[1]));
+    const title = decodeHtmlEntities(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+    if (uri && title && !uri.includes("duckduckgo.com")) {
+      results.push({ title, authors: "", year: "", venue: snippets[idx] || "Web", uri, provider: "Web" });
+    }
+    idx += 1;
+  }
+  return results;
+}
+
+async function queryGoogleBooks(query) {
+  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=4`;
+  const data = await fetchJsonWithTimeout(url);
+  const items = Array.isArray(data?.items) ? data.items : [];
+  return items.map((item) => {
+    const v = item?.volumeInfo || {};
+    const title = String(v.title || "").trim();
+    const authors = Array.isArray(v.authors) ? v.authors.slice(0, 3).join(", ") : "";
+    const year = String(v.publishedDate || "").slice(0, 4);
+    const venue = String(v.publisher || "Buku").trim();
+    const uri = String(v.infoLink || v.canonicalVolumeLink || "").trim();
+    return title && /^https?:\/\//i.test(uri) ? { title, authors, year, venue, uri, provider: "GoogleBooks" } : null;
+  }).filter(Boolean);
 }
 
 async function queryCrossref(query) {
@@ -55,9 +177,9 @@ async function queryCrossref(query) {
       ? item.author.slice(0, 3).map((a) => `${a.family || ""}${a.given ? `, ${a.given[0]}.` : ""}`).filter(Boolean).join(", ")
       : "";
     const year = item.published?.["date-parts"]?.[0]?.[0] || "";
-    const journal = Array.isArray(item["container-title"]) ? item["container-title"][0] : "";
+    const venue = Array.isArray(item["container-title"]) ? item["container-title"][0] : "";
     const uri = item.URL || (item.DOI ? `https://doi.org/${item.DOI}` : "");
-    return title && uri ? { title, authors, year, venue: journal, uri, provider: "Crossref" } : null;
+    return title && uri ? { title, authors, year, venue, uri, provider: "Crossref" } : null;
   }).filter(Boolean);
 }
 
@@ -88,43 +210,81 @@ async function queryWikipedia(query) {
   }).filter(Boolean);
 }
 
+function dedupeSources(merged, limit = 8) {
+  const seen = new Set();
+  const sources = [];
+  for (const src of merged) {
+    if (!src?.uri) continue;
+    const key = src.uri.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    sources.push(src);
+    if (sources.length >= limit) break;
+  }
+  return sources;
+}
+
+function formatSourcesContext(query, sources) {
+  const lines = sources.map((s, idx) => {
+    const meta = [s.authors, s.year ? `(${s.year})` : "", s.venue].filter(Boolean).join(" ");
+    return `${idx + 1}. ${meta ? `${meta}. ` : ""}${s.title} - ${s.uri}`;
+  });
+  return sources.length > 0
+    ? `[HASIL PENCARIAN REFERENSI TERVERIFIKASI UNTUK "${query}"]:\n${lines.join("\n")}\n[Gunakan hanya sumber nyata yang relevan di atas dan sertakan tautan/DOI persis seperti tertulis.]`
+    : "";
+}
+
 export const WebResearchService = {
   shouldSearchWeb(prompt) {
     const text = String(prompt || "").trim();
     if (!text || FORMAT_ONLY_RE.test(text)) return false;
-    return SEARCH_INTENT_RE.test(text);
+    return SEARCH_INTENT_RE.test(text) || /https?:\/\/\S+/i.test(text);
   },
 
   buildSearchQuery,
 
-  async searchReferences(prompt, pageProfile = null) {
-    const query = buildSearchQuery(prompt, pageProfile);
-    const [crossref, openAlex, wiki] = await Promise.all([
-      queryCrossref(query),
-      queryOpenAlex(query),
-      queryWikipedia(query)
-    ]);
+  async searchWeb({ query, focus = "web" } = {}) {
+    const cleanQ = String(query || "").trim().slice(0, 160);
+    if (!cleanQ) return { query: "", sources: [], contextText: "" };
 
-    const merged = [...crossref, ...openAlex, ...wiki];
-    const seen = new Set();
-    const sources = [];
-    for (const src of merged) {
-      const key = (src.uri || src.title).toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      sources.push(src);
-      if (sources.length >= 8) break;
+    let batches;
+    if (focus === "books") {
+      batches = await Promise.all([queryGoogleBooks(cleanQ), queryDuckDuckGo(cleanQ), queryOpenAlex(cleanQ)]);
+    } else if (focus === "academic") {
+      batches = await Promise.all([queryCrossref(cleanQ), queryOpenAlex(cleanQ), queryGoogleBooks(cleanQ)]);
+    } else {
+      batches = await Promise.all([queryDuckDuckGo(cleanQ), queryGoogleBooks(cleanQ), queryCrossref(cleanQ), queryOpenAlex(cleanQ), queryWikipedia(cleanQ)]);
     }
 
-    const lines = sources.map((s, idx) => {
-      const meta = [s.authors, s.year ? `(${s.year})` : "", s.venue].filter(Boolean).join(" ");
-      return `${idx + 1}. ${meta ? `${meta}. ` : ""}${s.title} - ${s.uri}`;
-    });
+    const sources = dedupeSources(batches.flat(), 8);
+    return { query: cleanQ, sources, contextText: formatSourcesContext(cleanQ, sources) };
+  },
 
-    const contextText = sources.length > 0
-      ? `[HASIL PENCARIAN REFERENSI TERVERIFIKASI UNTUK "${query}"]:\n${lines.join("\n")}\n[Gunakan hanya sumber nyata di atas dan sertakan tautan/DOI persis seperti tertulis.]`
-      : "";
+  async searchReferences(prompt, pageProfile = null, history = []) {
+    const query = buildSearchQuery(prompt, pageProfile, history);
+    return this.searchWeb({ query, focus: "web" });
+  },
 
-    return { query, sources, contextText };
+  async fetchWebpage(rawUrl) {
+    let parsed;
+    try {
+      parsed = new URL(String(rawUrl || "").trim());
+    } catch {
+      return { ok: false, url: String(rawUrl || ""), error: "Invalid URL" };
+    }
+    if (!/^https?:$/i.test(parsed.protocol) || BLOCKED_HOST_RE.test(parsed.hostname)) {
+      return { ok: false, url: parsed.href, error: "Blocked non-public URL" };
+    }
+    const res = await fetchWithTimeout(parsed.href, {}, 5500);
+    if (!res || !res.ok) {
+      return { ok: false, url: parsed.href, error: `HTTP ${res?.status || 0}` };
+    }
+    const html = await res.text().catch(() => "");
+    const text = decodeHtmlEntities(
+      html
+        .replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+    ).replace(/\s+/g, " ").trim().slice(0, 6000);
+    return { ok: true, url: parsed.href, text };
   }
 };
