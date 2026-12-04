@@ -706,6 +706,7 @@
     dockNav.classList.add("typing");
     dockStatus.textContent = "Menyiapkan posisi & kursor...";
     statusText.textContent = "Memposisikan kursor ke tempat kelanjutan naskah & mengetik...";
+    await new Promise((r) => setTimeout(r, 50));
 
     const formatBuckets = (formatPlan?.actions?.length && window.GTyipeFormatProtocol?.partitionDraftFormatActions)
       ? window.GTyipeFormatProtocol.partitionDraftFormatActions(formatPlan.actions)
@@ -714,6 +715,7 @@
     if (formatBuckets.preDraft.length > 0 && window.DocsFormatter?.applyActions) {
       dockStatus.textContent = "Menyiapkan font & tata letak awal...";
       await window.DocsFormatter.applyActions(formatBuckets.preDraft, { keepSelection: false }).catch(() => {});
+      await window.GTyipeDocsUiDriver?.closeMenus?.().catch?.(() => {});
     }
 
     if (dockControlBtn) {
@@ -1403,8 +1405,8 @@
     });
   }
 
-  // Initial Profiling & Session Hydration on Load
-  sessionCtrl?.loadState();
+  // Initial Profiling & Session History Load (start fresh chat on refresh, keep history list)
+  sessionCtrl?.loadState({ autoHydrate: false });
   setTimeout(() => {
     syncActiveModelSelect();
     updateHeaderDocInfo();

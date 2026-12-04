@@ -81,7 +81,8 @@
       }
     }
 
-    async function loadState() {
+    async function loadState(options = {}) {
+      const autoHydrate = options?.autoHydrate !== false;
       const { docKey } = getMeta();
       const res = await sendRuntimeMessage({ type: "GET_CHAT_STATE", docKey });
       if (!res?.success) {
@@ -89,10 +90,10 @@
         return null;
       }
       sessions = Array.isArray(res.sessions) ? res.sessions : [];
-      activeSessionId = res.activeSessionId || null;
+      activeSessionId = autoHydrate ? (res.activeSessionId || null) : null;
       render();
-      const active = sessions.find((s) => s.id === activeSessionId) || null;
-      if (active && typeof onHydrate === "function") {
+      const active = activeSessionId ? (sessions.find((s) => s.id === activeSessionId) || null) : null;
+      if (autoHydrate && active && typeof onHydrate === "function") {
         onHydrate(active, sessions);
       }
       return { sessions, activeSessionId, activeSession: active };

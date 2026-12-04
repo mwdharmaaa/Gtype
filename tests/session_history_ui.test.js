@@ -161,4 +161,18 @@ test("SessionHistoryUI loads saved sessions, renders sidebar items, switches ses
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(storeSessions.length, 1);
   assert.equal(historyList.children.length, 1);
+
+  // Page refresh mode: autoHydrate: false keeps main canvas on new chat while preserving saved sessions in list
+  hydrated = null;
+  await ctrl.loadState({ autoHydrate: false });
+  assert.equal(hydrated, null, "Must NOT auto-hydrate old chat when autoHydrate is false (start fresh on refresh)");
+  assert.equal(ctrl.getActiveSessionId(), null, "Active session ID should start null on fresh refresh");
+  assert.equal(historyList.children.length, 1, "Saved sessions must still appear in sidebar list");
+  assert.equal(historyList.children[0].classList.contains("active"), false);
+
+  // Returning to old chat by clicking it still selects and opens it
+  historyList.children[0].click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(selected.id, "s1");
+  assert.equal(ctrl.getActiveSessionId(), "s1");
 });
