@@ -115,7 +115,7 @@
         return { type: "selectAll" };
       case "applyPreset": {
         const key = String(raw.preset || "skripsi").trim().toLowerCase().replace(/[\s-]+/g, "_");
-        return { type: "applyPreset", preset: FORMAT_PRESETS[key] ? key : "skripsi" };
+        return { type: "applyPreset", preset: Object.hasOwn(FORMAT_PRESETS, key) ? key : "skripsi" };
       }
       default:
         return ext
@@ -163,6 +163,9 @@
 
     try {
       const parsed = JSON.parse(body);
+      if (!parsed || typeof parsed !== "object") {
+        return { hasFormatActions: false, summary: "", actions: [], cleanText };
+      }
       const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.actions) ? parsed.actions : []);
       const actions = expandFormatActions(rawList);
       const summary = (!Array.isArray(parsed) && typeof parsed.summary === "string") ? parsed.summary.trim() : "";

@@ -109,7 +109,7 @@
       };
     }
 
-    const headingRegex = /(?:^|\n+)(BAB\s+(?:[IVXLCDM]+|\d+)|DAFTAR\s+ISI|[A-Z0-9\s,:()\-]{15,}\n|\d+\.\d+\s+[A-Z])/i;
+    const headingRegex = /(?:^|\n+)(?:(?:BAB|bab|Bab)\s+(?:[IVXLCDMivxlcdm]+|\d+)|(?:DAFTAR\s+ISI|daftar\s+isi)|[A-Z0-9\s,:()\-]{15,}\n|\d+\.\d+\s+[A-Z])/;
     const closeMatch = allowHeuristicDraft ? textToProcess.match(/<{2,4}\s*AKHIR[_\s]*DRAF[_\s]*DOKUMEN\s*>{2,4}/i) : null;
     if (closeMatch) {
       const before = textToProcess.substring(0, closeMatch.index).trim();

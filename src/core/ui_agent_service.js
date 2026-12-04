@@ -60,15 +60,20 @@ function mainWorldDomRunner(action, target = {}) {
         input.value = query;
         input.dispatchEvent(new Event("input", { bubbles: true }));
         await wait(160);
-        const match = findMenu(new RegExp(query, "i"));
+        const escapedQuery = String(query).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const match = findMenu(new RegExp(escapedQuery, "i"));
         if (match) clickCenter(match);
         else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
         return { success: true, method: "main_omnibox", query };
       }
     }
     if (action === "click_element" && target.selector) {
-      const el = document.querySelector(target.selector);
-      if (el && isVisible(el)) return { success: clickCenter(el), method: "main_click" };
+      try {
+        const el = document.querySelector(target.selector);
+        if (el && isVisible(el)) return { success: clickCenter(el), method: "main_click" };
+      } catch (err) {
+        return { success: false, error: `Invalid CSS selector: ${err?.message || target.selector}` };
+      }
     }
     return { success: false, error: `MAIN world action did not resolve: ${action}` };
   })();

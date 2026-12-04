@@ -31,12 +31,12 @@
 
     s = s.replace(/<{2,4}\s*(?:DRAF|AKHIR)[_\s]*DOKUMEN\s*>{2,4}/gi, "");
 
-    const academicStart = s.match(/(?:^|\n\n)(BAB\s+(?:[IVXLCDM]+|\d+)|DAFTAR\s+ISI|[A-Z0-9\s,:()\-]{15,}\n|\d+\.\d+\s+[A-Z])/i);
+    const academicStart = s.match(/(?:^|\n\n)(?:(?:BAB|bab|Bab)\s+(?:[IVXLCDMivxlcdm]+|\d+)|(?:DAFTAR\s+ISI|daftar\s+isi)|[A-Z0-9\s,:()\-]{15,}\n|\d+\.\d+\s+[A-Z])/);
     if (academicStart && academicStart.index !== undefined && academicStart.index > 0) {
       const splitIdx = academicStart.index === 0 ? 0 : academicStart.index + (academicStart[0].startsWith("\n\n") ? 2 : 0);
       s = s.substring(splitIdx);
     } else {
-      s = s.replace(/^(?:Sebagai GTyipe|Halo|Hai|Tentu|Baik|Berikut).*?\n\n/is, "");
+      s = s.replace(/^(?:Sebagai GTyipe|Halo|Hai|Tentu|Baik|Berikut)\b.*?\n\n/is, "");
     }
 
     s = s.replace(/\n+(?:Bagaimana menurut Anda|Apakah Anda|Silakan beritahu|Jika Anda ingin).*$/is, "");
