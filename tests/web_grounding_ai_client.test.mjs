@@ -122,6 +122,70 @@ test("AIClient enables google_search grounding, skips thought parts, extracts gr
     assert.ok(oaiDetailed.text.includes("Putra"));
     assert.equal(oaiDetailed.grounding.sources[0].uri, "https://doi.org/10.9999/jb.2023");
     assert.ok(calls[0].body.messages[1].content.includes("HASIL PENCARIAN REFERENSI TERVERIFIKASI"));
+
+    // 4. HTTP 429 quota exceeded on google_search tools falls back to plain Gemini + WebResearchService
+    calls.length = 0;
+    globalThis.fetch = async (url, init) => {
+      if (url.includes("api.crossref.org")) {
+        return {
+          ok: true,
+          json: async () => ({
+            message: {
+              items: [
+                {
+                  title: ["Biologi SMP Kelas IX: Bioteknologi Pangan"],
+                  author: [{ family: "Kementerian Pendidikan", given: "T." }],
+                  published: { "date-parts": [[2022]] },
+                  "container-title": ["Kemdikbudristek"],
+                  URL: "https://buku.kemdikbud.go.id/ipa-smp"
+                }
+              ]
+            }
+          })
+        };
+      }
+      if (url.includes("api.openalex.org") || url.includes("wikipedia.org")) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      const body = JSON.parse(init.body);
+      calls.push({ url, body });
+      if (body.tools) {
+        return {
+          ok: false,
+          status: 429,
+          statusText: "Too Many Requests",
+          json: async () => ({ error: { message: "You exceeded your current quota, please check your plan and billing details." } })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: "Daftar Pustaka:\nKementerian Pendidikan (2022)." }] } }] })
+      };
+    };
+
+    const quotaFallback = await AIClient.generateChatDetailed(
+      { provider: "gemini", apiKey: "g-key", model: "gemini-3.8-flash" },
+      { prompt: "coba sekarang cariin daftar pustaka yang relevan", mode: "chat" }
+    );
+    assert.ok(quotaFallback.text.includes("Kementerian Pendidikan"));
+    assert.equal(quotaFallback.grounding.sources[0].uri, "https://buku.kemdikbud.go.id/ipa-smp");
+    assert.ok(calls.some((c) => !c.body.tools && c.body.contents[0].parts[0].text.includes("HASIL PENCARIAN REFERENSI TERVERIFIKASI")));
+
+    // 5. All models returning HTTP 429 quota exceeded should report 429 quota error (NOT false 503 high demand)
+    globalThis.fetch = async (url) => {
+      if (url.includes("/v1beta/models?key=")) return { ok: true, status: 200, json: async () => ({ models: [] }) };
+      return {
+        ok: false,
+        status: 429,
+        statusText: "Too Many Requests",
+        json: async () => ({ error: { message: "You exceeded your current quota, please check your plan and billing details." } })
+      };
+    };
+    await assert.rejects(
+      () => AIClient.executeGemini({ apiKey: "g-key", model: "gemini-3.8-flash", prompt: "Hi", retryDelayMs: 1 }),
+      (err) => err.message.includes("429") && /kuota|quota/i.test(err.message) && !err.message.includes("503 high demand")
+    );
   } finally {
     globalThis.fetch = origFetch;
   }

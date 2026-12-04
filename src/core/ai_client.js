@@ -186,13 +186,16 @@ export const AIClient = {
             const lowerMsg = message.toLowerCase();
 
             // Retry once without rejected fields (tools / url_context / systemInstruction)
-            const isToolsRejection = Boolean(payload.tools) && /(?:tools|google_search|url_context|grounding|search)/i.test(lowerMsg);
-            const isSysRejection = Boolean(payload.systemInstruction) && lowerMsg.includes("systeminstruction");
+            const isToolsRejection = Boolean(payload.tools) && (
+              (response.status === 400 && /(?:tools|google_search|url_context|grounding|search)/i.test(lowerMsg)) ||
+              (response.status === 429 && /(?:quota|billing|grounding|search|limit)/i.test(lowerMsg))
+            );
+            const isSysRejection = response.status === 400 && Boolean(payload.systemInstruction) && lowerMsg.includes("systeminstruction");
 
-            if (response.status === 400 && (isToolsRejection || isSysRejection)) {
+            if (isToolsRejection || isSysRejection) {
               let toolsRejected = false;
               if (isToolsRejection) {
-                if (lowerMsg.includes("url_context") && payload.tools.some((t) => t.url_context)) {
+                if (response.status === 400 && lowerMsg.includes("url_context") && payload.tools.some((t) => t.url_context)) {
                   payload.tools = [{ google_search: {} }];
                 } else {
                   delete payload.tools;
@@ -218,7 +221,8 @@ export const AIClient = {
               return { ok: false, fatal: true, error: new Error(`Gemini API Key ditolak (${currentModel}): ${message}`) };
             }
 
-            const isHighDemand = response.status === 503 || response.status === 429 || lowerMsg.includes("high demand") || lowerMsg.includes("spikes in demand");
+            const isQuotaExceeded = response.status === 429 && /(?:quota|billing|exceeded your current quota|free_tier)/i.test(lowerMsg);
+            const isHighDemand = response.status === 503 || lowerMsg.includes("high demand") || lowerMsg.includes("spikes in demand") || (response.status === 429 && !isQuotaExceeded);
             if (isHighDemand && attempt < maxAttempts) {
               console.warn(`[GTyipe] ${currentModel} returned ${response.status} high demand. Retrying in ${retryDelayMs}ms...`);
               await new Promise(r => setTimeout(r, retryDelayMs * attempt));
@@ -226,7 +230,7 @@ export const AIClient = {
             }
 
             const err = new Error(`Gemini API Error (${currentModel}, HTTP ${response.status}): ${message}`);
-            failures.push({ model: currentModel, status: response.status, highDemand: isHighDemand, message: err.message });
+            failures.push({ model: currentModel, status: response.status, highDemand: isHighDemand, quotaExceeded: isQuotaExceeded, message: err.message });
             return { ok: false, fatal: false, error: err };
           }
 
@@ -272,12 +276,21 @@ export const AIClient = {
     }
 
     const primaryFail = failures[0];
-    const anyHighDemand = failures.some((f) => f.highDemand || f.status === 503 || f.status === 429);
+    const anyHighDemand = failures.some((f) => f.highDemand || f.status === 503);
     if (anyHighDemand) {
       throw new Error(
         `Server Google Gemini (${chosenModel}) & model cadangan sedang padat (503 high demand). ` +
         `Coba pindah ke Gemini 4 Hydrogen / Gemini 3.8 Pro atau klik Kirim Ulang beberapa detik lagi. ` +
         `(${primaryFail?.message || "HTTP 503"})`
+      );
+    }
+
+    const anyQuota = failures.some((f) => f.quotaExceeded || f.status === 429);
+    if (anyQuota) {
+      throw new Error(
+        `Kuota API Google Gemini (${chosenModel}) habis atau terkena batas rate-limit (HTTP 429). ` +
+        `Periksa kuota di Google AI Studio (https://ai.dev/rate-limit), ganti model lain, atau tunggu sebentar lalu kirim ulang. ` +
+        `(${primaryFail?.message || "HTTP 429"})`
       );
     }
 
