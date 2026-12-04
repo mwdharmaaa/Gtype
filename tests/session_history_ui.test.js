@@ -176,3 +176,74 @@ test("SessionHistoryUI loads saved sessions, renders sidebar items, switches ses
   assert.equal(selected.id, "s1");
   assert.equal(ctrl.getActiveSessionId(), "s1");
 });
+
+test("SessionHistoryUI preserves sessions from closed docs on a new blank paper even if service worker cold-start fails", async () => {
+  const uiMod = require("../src/content/agent/session_history_ui.js");
+  const historyList = createFakeElement("div");
+
+  const persistedSessions = [
+    {
+      id: "old-doc-sess",
+      docKey: "doc:closed-paper-1",
+      docTitle: "Laporan Lama",
+      title: "Buat Bab 1 Yoghurt",
+      updatedAt: 500,
+      messages: [
+        { role: "user", text: "Buat Bab 1 Yoghurt", mode: "discuss" },
+        { role: "model", text: "Berikut draf Bab 1.", mode: "discuss" }
+      ]
+    }
+  ];
+
+  globalThis.document = {
+    createElement: (t) => createFakeElement(t)
+  };
+  globalThis.chrome = {
+    runtime: {
+      id: "ext-id",
+      get lastError() {
+        return { message: "Could not establish connection. Receiving end does not exist." };
+      },
+      sendMessage(_msg, cb) {
+        cb(undefined);
+      }
+    },
+    storage: {
+      local: {
+        get(_keys, cb) {
+          cb({ gtype_chat_sessions_v1: persistedSessions });
+        }
+      }
+    }
+  };
+
+  let hydrated = null;
+  let selected = null;
+  const ctrl = uiMod.createController({
+    historyList,
+    getDocMeta: () => ({ docKey: "doc:brand-new-blank-paper", docTitle: "Dokumen tanpa judul" }),
+    onHydrate: (s) => { hydrated = s; },
+    onSelectSession: (s) => { selected = s; }
+  });
+
+  await ctrl.loadState({ autoHydrate: false });
+  assert.equal(hydrated, null, "New blank paper opens on fresh chat");
+  assert.equal(historyList.children.length, 1, "Old sessions from closed Google Docs must remain in sidebar");
+  assert.equal(historyList.children[0].children[0].textContent, "Buat Bab 1 Yoghurt");
+
+  // Also test refreshSessions preserves activeSessionId while syncing sidebar
+  persistedSessions.unshift({
+    id: "other-tab-sess",
+    docKey: "doc:other",
+    docTitle: "Lain",
+    title: "Sesi Lain",
+    updatedAt: 900,
+    messages: [{ role: "user", text: "Sesi Lain" }]
+  });
+  await ctrl.refreshSessions();
+  assert.equal(historyList.children.length, 2);
+
+  historyList.children[1].click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(selected.id, "old-doc-sess");
+});

@@ -29,6 +29,34 @@
     });
   }
 
+  function readDirectStorageState(docKey) {
+    return new Promise((resolve) => {
+      if (typeof chrome === "undefined" || !chrome.storage?.local?.get) {
+        resolve(null);
+        return;
+      }
+      try {
+        chrome.storage.local.get(
+          { gtype_chat_sessions_v1: [], gtype_active_session_by_doc_v1: {} },
+          (items) => {
+            if (!items || !Array.isArray(items.gtype_chat_sessions_v1)) {
+              resolve(null);
+              return;
+            }
+            const byDoc = items.gtype_active_session_by_doc_v1 || {};
+            resolve({
+              success: true,
+              sessions: items.gtype_chat_sessions_v1,
+              activeSessionId: byDoc[docKey] || null
+            });
+          }
+        );
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
   function createController({ historyList, getDocMeta, onHydrate, onSelectSession, onSessionDeleted } = {}) {
     let sessions = [];
     let activeSessionId = null;
@@ -81,10 +109,16 @@
       }
     }
 
+    async function fetchState(docKey) {
+      const res = await sendRuntimeMessage({ type: "GET_CHAT_STATE", docKey });
+      if (res?.success) return res;
+      return readDirectStorageState(docKey);
+    }
+
     async function loadState(options = {}) {
       const autoHydrate = options?.autoHydrate !== false;
       const { docKey } = getMeta();
-      const res = await sendRuntimeMessage({ type: "GET_CHAT_STATE", docKey });
+      const res = await fetchState(docKey);
       if (!res?.success) {
         render();
         return null;
@@ -97,6 +131,18 @@
         onHydrate(active, sessions);
       }
       return { sessions, activeSessionId, activeSession: active };
+    }
+
+    async function refreshSessions() {
+      const { docKey } = getMeta();
+      const res = await fetchState(docKey);
+      if (!res?.success) return sessions;
+      sessions = Array.isArray(res.sessions) ? res.sessions : [];
+      if (activeSessionId && !sessions.some((s) => s.id === activeSessionId)) {
+        activeSessionId = null;
+      }
+      render();
+      return sessions;
     }
 
     async function selectSession(sessionId) {
@@ -166,19 +212,18 @@
       }
     }
 
-    function syncFromStorage(nextSessions, nextActiveByDoc) {
+    function syncFromStorage(nextSessions) {
       if (!Array.isArray(nextSessions)) return;
       sessions = nextSessions;
-      const { docKey } = getMeta();
-      if (nextActiveByDoc && typeof nextActiveByDoc === "object") {
-        const candidate = nextActiveByDoc[docKey] || null;
-        if (candidate && sessions.some((s) => s.id === candidate)) activeSessionId = candidate;
+      if (activeSessionId && !sessions.some((s) => s.id === activeSessionId)) {
+        activeSessionId = null;
       }
       render();
     }
 
     return {
       loadState,
+      refreshSessions,
       selectSession,
       persistMessages,
       startNewChat,

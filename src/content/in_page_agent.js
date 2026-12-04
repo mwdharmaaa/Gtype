@@ -528,6 +528,7 @@
       overlay.style.display = "flex";
       updateHeaderDocInfo();
       updateLearnedPageProfile(false);
+      sessionCtrl?.refreshSessions?.();
       setTimeout(() => {
         textareaInput.focus();
         autoResizeTextarea();
