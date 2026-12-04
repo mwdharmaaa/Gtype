@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { StorageService } from "../src/core/storage_service.js";
+import { ChatHistoryStore } from "../src/core/chat_history_store.js";
 import { AIClient } from "../src/core/ai_client.js";
 import { UiAgentService } from "../src/core/ui_agent_service.js";
 
@@ -39,9 +40,20 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
   const origMain = UiAgentService.executeMainWorldAction;
   const origPlan = UiAgentService.planNextUiStep;
 
+  const origGetChatState = ChatHistoryStore.getState;
+  const origUpsertChat = ChatHistoryStore.upsertSession;
+  const origSetActiveChat = ChatHistoryStore.setActiveSession;
+  const origDeleteChat = ChatHistoryStore.deleteSession;
+  const origClearChat = ChatHistoryStore.clearAll;
+
   let savedPatch = null;
   StorageService.getSettings = async () => ({ provider: "gemini", apiKey: "k", model: "gemini-3.8-flash" });
   StorageService.saveSettings = async (patch) => { savedPatch = patch; return true; };
+  ChatHistoryStore.getState = async (docKey) => ({ sessions: [{ id: "s1", docKey }], activeByDoc: { [docKey]: "s1" }, activeSessionId: "s1" });
+  ChatHistoryStore.upsertSession = async (session) => ({ ok: true, session, sessions: [session], activeSessionId: session.id });
+  ChatHistoryStore.setActiveSession = async (docKey, sessionId) => ({ ok: true, sessions: [], activeSessionId: sessionId });
+  ChatHistoryStore.deleteSession = async () => ({ ok: true, sessions: [], activeSessionId: null });
+  ChatHistoryStore.clearAll = async () => ({ ok: true, sessions: [], activeSessionId: null });
   AIClient.listGeminiModels = async () => [{ id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" }, { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" }];
   AIClient.generateChat = async (s, opts) => `chat:${s.model}:${opts.prompt}`;
   AIClient.generate = async () => "refined-ok";
@@ -49,6 +61,32 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
   UiAgentService.planNextUiStep = async () => ({ done: true, rationale: "done" });
 
   try {
+    const chatStateRes = await new Promise((resolve) => {
+      onMessage({ type: "GET_CHAT_STATE", docKey: "doc:1" }, {}, resolve);
+    });
+    assert.equal(chatStateRes.success, true);
+    assert.equal(chatStateRes.activeSessionId, "s1");
+
+    const upsertRes = await new Promise((resolve) => {
+      onMessage({ type: "UPSERT_CHAT_SESSION", session: { id: "s2", docKey: "doc:1", messages: [] } }, {}, resolve);
+    });
+    assert.equal(upsertRes.success, true);
+    assert.equal(upsertRes.activeSessionId, "s2");
+
+    const setActiveRes = await new Promise((resolve) => {
+      onMessage({ type: "SET_ACTIVE_CHAT_SESSION", docKey: "doc:1", sessionId: "s2" }, {}, resolve);
+    });
+    assert.equal(setActiveRes.success, true);
+
+    const delRes = await new Promise((resolve) => {
+      onMessage({ type: "DELETE_CHAT_SESSION", sessionId: "s2", docKey: "doc:1" }, {}, resolve);
+    });
+    assert.equal(delRes.success, true);
+
+    const clrRes = await new Promise((resolve) => {
+      onMessage({ type: "CLEAR_CHAT_SESSIONS" }, {}, resolve);
+    });
+    assert.equal(clrRes.success, true);
     const askRes = await new Promise((resolve) => {
       onMessage({ type: "ASK_GEMINI", prompt: "hello" }, {}, resolve);
     });
@@ -96,6 +134,11 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
   } finally {
     StorageService.getSettings = origGetSettings;
     StorageService.saveSettings = origSaveSettings;
+    ChatHistoryStore.getState = origGetChatState;
+    ChatHistoryStore.upsertSession = origUpsertChat;
+    ChatHistoryStore.setActiveSession = origSetActiveChat;
+    ChatHistoryStore.deleteSession = origDeleteChat;
+    ChatHistoryStore.clearAll = origClearChat;
     AIClient.listGeminiModels = origListModels;
     AIClient.generateChat = origChat;
     AIClient.generate = origGen;

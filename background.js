@@ -4,11 +4,15 @@
  */
 
 import { StorageService } from "./src/core/storage_service.js";
+import { ChatHistoryStore } from "./src/core/chat_history_store.js";
 import { AIClient } from "./src/core/ai_client.js";
 import { PromptTemplates } from "./src/core/prompt_templates.js";
 import { UiAgentService } from "./src/core/ui_agent_service.js";
 
 chrome.runtime.onInstalled.addListener(() => {
+  ChatHistoryStore.migrateIfNeeded().catch((err) => {
+    console.warn("Chat history migration:", err);
+  });
   if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
     chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((err) => {
       console.warn("Side panel behavior setup fallback:", err);
@@ -59,6 +63,66 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const ok = await StorageService.saveSettings(message.settings || {});
         const updated = await StorageService.getSettings();
         sendResponse({ success: Boolean(ok), settings: updated });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "GET_CHAT_STATE") {
+    (async () => {
+      try {
+        const state = await ChatHistoryStore.getState(message.docKey || "doc:global");
+        sendResponse({ success: true, ...state });
+      } catch (err) {
+        sendResponse({ success: false, sessions: [], activeByDoc: {}, activeSessionId: null, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "UPSERT_CHAT_SESSION") {
+    (async () => {
+      try {
+        const res = await ChatHistoryStore.upsertSession(message.session);
+        sendResponse({ success: Boolean(res.ok), ...res });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "SET_ACTIVE_CHAT_SESSION") {
+    (async () => {
+      try {
+        const res = await ChatHistoryStore.setActiveSession(message.docKey || "doc:global", message.sessionId || null);
+        sendResponse({ success: Boolean(res.ok), ...res });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "DELETE_CHAT_SESSION") {
+    (async () => {
+      try {
+        const res = await ChatHistoryStore.deleteSession(message.sessionId, message.docKey || "doc:global");
+        sendResponse({ success: Boolean(res.ok), ...res });
+      } catch (err) {
+        sendResponse({ success: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "CLEAR_CHAT_SESSIONS") {
+    (async () => {
+      try {
+        const res = await ChatHistoryStore.clearAll();
+        sendResponse({ success: Boolean(res.ok), ...res });
       } catch (err) {
         sendResponse({ success: false, error: err.message });
       }
