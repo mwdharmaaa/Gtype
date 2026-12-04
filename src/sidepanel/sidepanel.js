@@ -43,6 +43,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   let currentMode = "discuss"; // "discuss" | "write"
   let conversationHistory = []; // Array of { role: "user" | "model", text: string, attachments?: array }
+  let activeSessionId = null;
+  let activeDocKey = "doc:global";
   let currentSelectionContext = "";
   let currentPageProfile = null;
   let pendingAttachments = [];
@@ -363,18 +365,50 @@ document.addEventListener("DOMContentLoaded", async () => {
     selectionBar.style.display = "none";
   };
 
-  // Submit Prompt to Gemini (Multi-turn conversational or direct draft)
-  async function submitPrompt(promptText, options = {}) {
-    const rawText = String(promptText || "").trim();
-    const overrideAttachments = Array.isArray(options?.attachments) ? options.attachments : null;
-    const sentAttachments = overrideAttachments ? [...overrideAttachments] : [...pendingAttachments];
-    const isFromEdit = options?.fromEdit === true;
-    if (rawText.length === 0 && sentAttachments.length === 0) return;
-    welcomeCard.style.display = "none";
+  function sendHistoryMessage(payload) {
+    return new Promise((resolve) => {
+      if (typeof chrome === "undefined" || !chrome.runtime?.id || !chrome.runtime?.sendMessage) {
+        resolve(null);
+        return;
+      }
+      chrome.runtime.sendMessage(payload, (res) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        resolve(res || null);
+      });
+    });
+  }
 
-    const cleanPrompt = rawText.length > 0 ? rawText : "Tolong analisis dan jelaskan isi lampiran berikut.";
+  async function resolveActiveDocKey() {
+    const tab = await ActionHandlers.getActiveTab();
+    const extracted = globalThis.GTyipeChatHistory?.extractDocKey?.(tab?.url);
+    activeDocKey = extracted || "doc:global";
+    return activeDocKey;
+  }
 
-    // Render User Message Bubble + Inline Edit Trigger + Attachment Badges
+  async function persistSidepanelHistory() {
+    const utils = globalThis.GTyipeChatHistory;
+    if (!activeSessionId) {
+      activeSessionId = utils?.generateSessionId?.() || `sess_${Date.now()}`;
+    }
+    const res = await sendHistoryMessage({
+      type: "UPSERT_CHAT_SESSION",
+      session: {
+        id: activeSessionId,
+        docKey: activeDocKey,
+        docTitle: docTitleLabel?.textContent || "Dokumen Google Docs",
+        title: utils?.deriveSessionTitle?.(conversationHistory) || "Percakapan Baru",
+        mode: currentMode,
+        updatedAt: Date.now(),
+        messages: conversationHistory
+      }
+    });
+    if (res?.success && res.activeSessionId) activeSessionId = res.activeSessionId;
+  }
+
+  function appendUserBubble(cleanPrompt, sentAttachments = []) {
     const userMsg = document.createElement("div");
     userMsg.className = "user-msg";
 
@@ -445,7 +479,57 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
 
     messagesList.appendChild(userMsg);
+    return userMsg;
+  }
+
+  async function restoreSidepanelHistory() {
+    await resolveActiveDocKey();
+    const res = await sendHistoryMessage({ type: "GET_CHAT_STATE", docKey: activeDocKey });
+    if (!res?.success || !Array.isArray(res.sessions) || !res.activeSessionId) return;
+    const session = res.sessions.find((s) => s.id === res.activeSessionId);
+    if (!session || !Array.isArray(session.messages) || session.messages.length === 0) return;
+
+    activeSessionId = session.id;
+    conversationHistory = session.messages.map((m) => ({ ...m }));
+    welcomeCard.style.display = "none";
+    messagesList.innerHTML = "";
+    if (session.mode && (session.mode === "chat" || session.mode === "discuss" || session.mode === "write")) {
+      setMode(session.mode);
+    }
+
+    for (const msg of conversationHistory) {
+      if (msg.role === "user") {
+        appendUserBubble(msg.text, msg.attachments || []);
+      } else {
+        const card = renderGeminiCard(msg.text, 0, (status) => {
+          footerStatus.textContent = status;
+        }, msg.mode || currentMode, (optPrompt) => submitPrompt(optPrompt), {
+          sourceContext: msg.text,
+          writingFingerprint: currentPageProfile?.writingFingerprint || null
+        });
+        messagesList.appendChild(card);
+      }
+    }
+    messagesList.lastElementChild?.scrollIntoView({ behavior: "auto" });
+    footerStatus.textContent = "Riwayat percakapan dipulihkan.";
+  }
+  restoreSidepanelHistory();
+
+  // Submit Prompt to Gemini (Multi-turn conversational or direct draft)
+  async function submitPrompt(promptText, options = {}) {
+    const rawText = String(promptText || "").trim();
+    const overrideAttachments = Array.isArray(options?.attachments) ? options.attachments : null;
+    const sentAttachments = overrideAttachments ? [...overrideAttachments] : [...pendingAttachments];
+    const isFromEdit = options?.fromEdit === true;
+    if (rawText.length === 0 && sentAttachments.length === 0) return;
+    welcomeCard.style.display = "none";
+
+    const cleanPrompt = rawText.length > 0 ? rawText : "Tolong analisis dan jelaskan isi lampiran berikut.";
+    const userMsg = appendUserBubble(cleanPrompt, sentAttachments);
     userMsg.scrollIntoView({ behavior: "smooth" });
+
+    conversationHistory.push({ role: "user", text: cleanPrompt, attachments: sentAttachments, mode: currentMode, createdAt: Date.now() });
+    persistSidepanelHistory();
 
     if (!isFromEdit) {
       promptInput.value = "";
@@ -466,18 +550,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         footerStatus.textContent = `GTyipe sedang memproses (${activeModeLabel})...`;
       }
 
+      const apiHistory = globalThis.GTyipeChatHistory?.buildApiHistory
+        ? globalThis.GTyipeChatHistory.buildApiHistory(conversationHistory.slice(0, -1))
+        : conversationHistory.slice(0, -1);
+
       const responseText = await ActionHandlers.askGemini({
         prompt: cleanPrompt,
-        history: conversationHistory,
+        history: apiHistory,
         mode: currentMode,
         selectedContext: currentSelectionContext,
         pageProfile: currentPageProfile,
         attachments: sentAttachments
       });
 
-      // Update multi-turn session history
-      conversationHistory.push({ role: "user", text: cleanPrompt, attachments: sentAttachments });
-      conversationHistory.push({ role: "model", text: responseText });
+      conversationHistory.push({ role: "model", text: responseText, mode: currentMode, createdAt: Date.now() });
+      persistSidepanelHistory();
 
       const rawSpeed = parseInt(document.getElementById("setting-speed").value, 10);
       const speed = isNaN(rawSpeed) ? 0 : rawSpeed;
@@ -509,6 +596,11 @@ document.addEventListener("DOMContentLoaded", async () => {
           : "Draf siap. Klik 'Ketik Otomatis ke Docs' untuk mengetik ke halaman.";
       }
     } catch (err) {
+      const lastIdx = conversationHistory.length - 1;
+      if (lastIdx >= 0 && conversationHistory[lastIdx].role === "user") {
+        conversationHistory[lastIdx] = { ...conversationHistory[lastIdx], failed: true, error: err.message };
+        persistSidepanelHistory();
+      }
       footerStatus.textContent = `Error: ${err.message}`;
     } finally {
       sendBtn.disabled = false;
@@ -530,9 +622,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   clearChatBtn.onclick = () => {
     conversationHistory = [];
+    activeSessionId = null;
     pendingAttachments = [];
     renderPendingAttachments();
     messagesList.innerHTML = "";
+    sendHistoryMessage({ type: "CLEAR_CHAT_SESSIONS" });
     welcomeCard.style.display = "flex";
     footerStatus.textContent = "Riwayat percakapan dibersihkan.";
   };
