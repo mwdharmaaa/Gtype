@@ -231,8 +231,6 @@
   function selectAllDocument() {
     root.AutoTyper?.focusEditor?.();
     dispatchEditorShortcut("a", "KeyA", 65, { ctrlKey: true });
-    const ifr = root.AutoTyper?.getEditorIframe?.();
-    try { ifr?.contentDocument?.execCommand?.("selectAll", false, null); } catch {}
   }
 
   function collapseSelectionToEnd() {
@@ -244,10 +242,12 @@
     try {
       inputEl.focus?.();
       inputEl.select?.();
-      try {
-        document.execCommand?.("selectAll", false, null);
-        document.execCommand?.("insertText", false, String(val));
-      } catch {}
+      if (document.activeElement === inputEl) {
+        try {
+          document.execCommand?.("selectAll", false, null);
+          document.execCommand?.("insertText", false, String(val));
+        } catch {}
+      }
       inputEl.value = String(val);
       inputEl.dispatchEvent(new Event("input", { bubbles: true }));
       inputEl.dispatchEvent(new Event("change", { bubbles: true }));

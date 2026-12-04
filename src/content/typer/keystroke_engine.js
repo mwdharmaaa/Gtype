@@ -197,7 +197,10 @@
         key: ch, code: kd.code, keyCode: kd.keyCode, which: kd.keyCode, shiftKey: kd.shiftKey,
         bubbles: true, cancelable: true, composed: true
       }));
-      return refreshed ? { ok: true, refreshed: true, tgt: activeTgt, ifrDoc: activeIfrDoc } : true;
+      if (refreshed || !nativeInserted) {
+        return { ok: true, refreshed, fallbackUsed: !nativeInserted, tgt: activeTgt, ifrDoc: activeIfrDoc };
+      }
+      return true;
     } catch (err) {
       console.warn("[KeystrokeEngine] insertCharFast failed:", err);
       return false;
@@ -227,17 +230,28 @@
     let ifrDoc = ifr && ifr.contentDocument ? ifr.contentDocument : null;
     const shouldAbort = typeof opts.shouldAbort === "function" ? opts.shouldAbort : null;
 
+    let consecutiveFallbacks = 0;
+
     for (let c = 0; c < chars.length; c++) {
       if (shouldAbort && shouldAbort()) break;
       const ch = chars[c];
       if (ch === "\n" || ch === "\r" || ch === "\t") {
         insertChar(ch, tgt, ifr);
+        consecutiveFallbacks = 0;
       } else {
         const res = insertCharFast(ch, tgt, ifrDoc);
         if (res && res.refreshed) {
           tgt = res.tgt || tgt;
           ifr = bridge?.getEditorIframe() || ifr;
           ifrDoc = res.ifrDoc || ifrDoc;
+        }
+        if (res && res.fallbackUsed) {
+          consecutiveFallbacks += 1;
+          if (consecutiveFallbacks % 12 === 0 && c + 1 < chars.length) {
+            await new Promise((r) => setTimeout(r, 2));
+          }
+        } else {
+          consecutiveFallbacks = 0;
         }
       }
       if (c > 0 && c % 120 === 0 && c + 1 < chars.length) {

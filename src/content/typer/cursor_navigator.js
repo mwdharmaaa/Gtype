@@ -330,6 +330,8 @@
             lastEl.dispatchEvent(new MouseEvent("mouseup", mouseOpts));
             lastEl.dispatchEvent(new MouseEvent("click", mouseOpts));
           }
+        } else if (document.activeElement !== ifr && document.activeElement !== tgt) {
+          this.clickBodyOutsideHeaderFooter(null, 0);
         }
       } catch {}
 

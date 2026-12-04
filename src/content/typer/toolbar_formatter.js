@@ -362,19 +362,19 @@
   function styleMatchesTarget(label, styleKey) {
     if (!label) return false;
     if (styleKey === "title") {
-      return /\b(?:title|judul)\b/i.test(label) && !/\b(?:heading|judul)\s*\d\b/i.test(label) && !/\bsubtitle|subjudul\b/i.test(label);
+      return /\b(?:title|judul)\b/i.test(label) && !/\b(?:heading|judul|tajuk)\s*\d\b/i.test(label) && !/\bsubtitle|subjudul\b/i.test(label);
     }
     if (styleKey === 0) {
       return /\b(?:normal\s*text|teks\s*normal)\b/i.test(label);
     }
-    return new RegExp(`\\b(?:heading|judul)\\s*${styleKey}\\b`, "i").test(label);
+    return new RegExp(`\\b(?:heading|judul|tajuk)\\s*${styleKey}\\b`, "i").test(label);
   }
 
   function isParagraphHeadingActive() {
     const label = getCurrentParagraphStyleLabel();
     if (!label) return false;
     if (/\b(?:normal\s*text|teks\s*normal)\b/i.test(label)) return false;
-    return /\b(?:title|subtitle|subjudul|heading\s*[1-6]|judul(?:\s*[1-6])?)\b/i.test(label);
+    return /\b(?:title|subtitle|subjudul|heading\s*[1-6]|judul(?:\s*[1-6])?|tajuk(?:\s*[1-6])?)\b/i.test(label);
   }
 
   function isStyleItemActuallyVisible(item) {

@@ -48,6 +48,10 @@
   function focusEditor() {
     try {
       const iframe = getEditorIframe();
+      const active = document.activeElement;
+      if (active && active !== iframe && active !== document.body && typeof active.blur === "function") {
+        active.blur();
+      }
       if (iframe && iframe.contentWindow && typeof iframe.contentWindow.focus === "function") {
         iframe.contentWindow.focus();
       }
