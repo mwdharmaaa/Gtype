@@ -1024,6 +1024,33 @@
 
       const targetDraftContent = hasDraft ? draftText : (discussionText || text);
 
+      const sources = Array.isArray(msgOptions?.grounding?.sources)
+        ? msgOptions.grounding.sources.filter((s) => s && /^https?:\/\//i.test(s.uri || ""))
+        : [];
+      if (sources.length > 0) {
+        const srcBox = document.createElement("div");
+        srcBox.className = "gemini-sources-box";
+        const srcTitle = document.createElement("div");
+        srcTitle.className = "gemini-sources-title";
+        srcTitle.textContent = `Sumber Web Terverifikasi (${sources.length})`;
+        srcBox.appendChild(srcTitle);
+
+        const srcList = document.createElement("div");
+        srcList.className = "gemini-sources-list";
+        for (const s of sources.slice(0, 8)) {
+          const link = document.createElement("a");
+          link.className = "gemini-source-link";
+          link.href = s.uri;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = s.title || s.uri;
+          link.title = s.uri;
+          srcList.appendChild(link);
+        }
+        srcBox.appendChild(srcList);
+        bubble.appendChild(srcBox);
+      }
+
       // Super Action Toolbar (only show typing/insert actions in draft/write mode or when an actual draft exists)
       const actionsEl = document.createElement("div");
       actionsEl.className = "gemini-actions-toolbar";
@@ -1130,6 +1157,7 @@
     for (const msg of chatHistory) {
       appendMessage(msg.role === "model" ? "assistant" : "user", msg.text, msg.attachments || [], {
         mode: msg.mode || overlayMode,
+        grounding: msg.grounding || null,
         skipScroll: true
       });
     }
@@ -1259,12 +1287,16 @@
         }
 
         const reply = res.text;
-        chatHistory.push({ role: "model", text: reply, mode: activeMode, createdAt: Date.now() });
-        appendMessage("assistant", reply, [], { mode: activeMode });
+        const grounding = res.grounding || null;
+        chatHistory.push({ role: "model", text: reply, mode: activeMode, grounding, createdAt: Date.now() });
+        appendMessage("assistant", reply, [], { mode: activeMode, grounding });
         sessionCtrl?.persistMessages(chatHistory, activeMode);
 
         if (activeMode === "chat") {
-          statusText.textContent = "Mode Diskusi: jawaban siap. Lanjutkan tanya jawab atau pindah ke 'Tulis & Format'.";
+          const srcCount = grounding?.sources?.length || 0;
+          statusText.textContent = srcCount > 0
+            ? `Mode Diskusi: jawaban siap beserta ${srcCount} sumber web terverifikasi.`
+            : "Mode Diskusi: jawaban siap. Lanjutkan tanya jawab atau pindah ke 'Tulis & Format'.";
           return;
         }
 

@@ -90,6 +90,22 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
     `;
   }
 
+  let sourcesHtml = "";
+  const verifiedSources = Array.isArray(contextData?.grounding?.sources)
+    ? contextData.grounding.sources.filter((s) => s && /^https?:\/\//i.test(s.uri || ""))
+    : [];
+  if (verifiedSources.length > 0) {
+    const items = verifiedSources.slice(0, 8).map((s) =>
+      `<a class="gemini-source-link" href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(s.uri)}">${escapeHtml(s.title || s.uri)}</a>`
+    ).join("");
+    sourcesHtml = `
+      <div class="gemini-sources-box">
+        <div class="gemini-sources-title">Sumber Web Terverifikasi (${verifiedSources.length})</div>
+        <div class="gemini-sources-list">${items}</div>
+      </div>
+    `;
+  }
+
   card.innerHTML = `
     <div class="gemini-card-header">
       <div class="card-header-left">
@@ -105,6 +121,7 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
     ${formatPlanHtml}
     ${discussionText ? `<div class="gemini-card-body">${escapeHtml(discussionText)}</div>` : ""}
     ${draftBoxHtml}
+    ${sourcesHtml}
     <div class="ai-detector-panel" style="display: none;"></div>
 
     <div class="card-action-bar">

@@ -151,6 +151,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const settings = (model && typeof model === "string")
           ? { ...baseSettings, model }
           : baseSettings;
+        AIClient._lastGrounding = null;
         const text = await AIClient.generateChat(settings, {
           prompt,
           history,
@@ -159,7 +160,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           pageProfile,
           attachments
         });
-        sendResponse({ success: true, text });
+        const grounding = AIClient._lastGrounding;
+        AIClient._lastGrounding = null;
+        const payload = { success: true, text };
+        if (grounding && ((grounding.sources && grounding.sources.length > 0) || (grounding.queries && grounding.queries.length > 0))) {
+          payload.grounding = grounding;
+        }
+        sendResponse(payload);
       } catch (err) {
         sendResponse({ success: false, error: err.message });
       }

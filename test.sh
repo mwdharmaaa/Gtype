@@ -52,6 +52,7 @@ test -f src/core/ui_agent_service.js || { echo "[x] Missing ui_agent_service.js"
 test -f src/core/format_prompt_directives.js || { echo "[x] Missing format_prompt_directives.js"; exit 1; }
 test -f src/core/anti_slop_directives.js || { echo "[x] Missing anti_slop_directives.js"; exit 1; }
 test -f src/core/prompt_templates.js || { echo "[x] Missing prompt_templates.js"; exit 1; }
+test -f src/core/web_research_service.js || { echo "[x] Missing web_research_service.js"; exit 1; }
 test -f src/core/ai_client.js || { echo "[x] Missing ai_client.js"; exit 1; }
 test -f src/sidepanel/sidepanel.html || { echo "[x] Missing sidepanel.html"; exit 1; }
 test -f src/sidepanel/sidepanel.css || { echo "[x] Missing sidepanel.css"; exit 1; }

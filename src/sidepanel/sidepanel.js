@@ -505,7 +505,8 @@ document.addEventListener("DOMContentLoaded", async () => {
           footerStatus.textContent = status;
         }, msg.mode || currentMode, (optPrompt) => submitPrompt(optPrompt), {
           sourceContext: msg.text,
-          writingFingerprint: currentPageProfile?.writingFingerprint || null
+          writingFingerprint: currentPageProfile?.writingFingerprint || null,
+          grounding: msg.grounding || null
         });
         messagesList.appendChild(card);
       }
@@ -562,8 +563,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         pageProfile: currentPageProfile,
         attachments: sentAttachments
       });
+      const grounding = ActionHandlers._lastGrounding || null;
 
-      conversationHistory.push({ role: "model", text: responseText, mode: currentMode, createdAt: Date.now() });
+      conversationHistory.push({ role: "model", text: responseText, mode: currentMode, grounding, createdAt: Date.now() });
       persistSidepanelHistory();
 
       const rawSpeed = parseInt(document.getElementById("setting-speed").value, 10);
@@ -576,7 +578,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         footerStatus.textContent = status;
       }, currentMode, (optPrompt) => submitPrompt(optPrompt), {
         sourceContext,
-        writingFingerprint: currentPageProfile?.writingFingerprint || null
+        writingFingerprint: currentPageProfile?.writingFingerprint || null,
+        grounding
       });
 
       messagesList.appendChild(card);

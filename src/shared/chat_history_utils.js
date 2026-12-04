@@ -64,6 +64,15 @@
       createdAt: Number(msg.createdAt) || Date.now()
     };
     if (attachments.length > 0) out.attachments = attachments;
+    if (msg.grounding && typeof msg.grounding === "object") {
+      const sources = Array.isArray(msg.grounding.sources)
+        ? msg.grounding.sources.filter((s) => s?.uri).map((s) => ({ title: String(s.title || s.uri), uri: String(s.uri) }))
+        : [];
+      const queries = Array.isArray(msg.grounding.queries) ? msg.grounding.queries.map(String).filter(Boolean) : [];
+      if (sources.length > 0 || queries.length > 0) {
+        out.grounding = { queries, sources };
+      }
+    }
     if (msg.failed) out.failed = true;
     if (msg.error) out.error = String(msg.error);
     return out;

@@ -81,6 +81,47 @@ test("AIClient enables google_search grounding, skips thought parts, extracts gr
     assert.equal(fallbackText, "Fallback without tools ok");
     assert.equal(calls.length, 2);
     assert.equal(calls[1].body.tools, undefined);
+
+    // 3. OpenAI bibliography search enriches prompt via Crossref/OpenAlex and populates grounding
+    calls.length = 0;
+    globalThis.fetch = async (url, init) => {
+      if (url.includes("api.crossref.org")) {
+        return {
+          ok: true,
+          json: async () => ({
+            message: {
+              items: [
+                {
+                  title: ["Yoghurt Fermentation Study"],
+                  author: [{ family: "Putra", given: "Adi" }],
+                  published: { "date-parts": [[2023]] },
+                  "container-title": ["Jurnal Biologi"],
+                  URL: "https://doi.org/10.9999/jb.2023"
+                }
+              ]
+            }
+          })
+        };
+      }
+      if (url.includes("api.openalex.org") || url.includes("wikipedia.org")) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      const body = JSON.parse(init.body);
+      calls.push({ url, body });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: "Putra, A. (2023). Yoghurt Fermentation Study." } }] })
+      };
+    };
+
+    const oaiDetailed = await AIClient.generateChatDetailed(
+      { provider: "openai", apiKey: "o-key", model: "gpt-4o" },
+      { prompt: "Carikan daftar pustaka tentang yoghurt", mode: "chat" }
+    );
+    assert.ok(oaiDetailed.text.includes("Putra"));
+    assert.equal(oaiDetailed.grounding.sources[0].uri, "https://doi.org/10.9999/jb.2023");
+    assert.ok(calls[0].body.messages[1].content.includes("HASIL PENCARIAN REFERENSI TERVERIFIKASI"));
   } finally {
     globalThis.fetch = origFetch;
   }

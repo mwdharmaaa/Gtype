@@ -1356,6 +1356,48 @@
   object-fit: cover;
 }
 
+.gemini-sources-box {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #2c2f33;
+  background-color: #17181a;
+}
+
+.gemini-sources-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #9aa0a6;
+  margin-bottom: 6px;
+}
+
+.gemini-sources-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gemini-source-link {
+  display: inline-block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #8ab4f8;
+  background-color: #202124;
+  border: 1px solid #3c4043;
+  border-radius: 6px;
+  padding: 3px 8px;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.gemini-source-link:hover {
+  background-color: #282a2c;
+  border-color: #8ab4f8;
+}
+
 /* ==========================================================================
    PERMANENT SUPPRESSION: Google Docs Spell & Grammar Checkup Surface / Popups
    Menonaktifkan dan menyembunyikan total popup saran "Ejaan dan tata bahasa",

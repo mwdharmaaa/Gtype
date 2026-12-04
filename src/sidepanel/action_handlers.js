@@ -182,6 +182,7 @@ export const ActionHandlers = {
       };
     }
 
+    this._lastGrounding = null;
     return new Promise((resolve, reject) => {
       chrome.runtime.sendMessage({
         type: "ASK_GEMINI",
@@ -192,6 +193,7 @@ export const ActionHandlers = {
         } else if (!res?.success) {
           reject(new Error(res?.error || "Gagal memproses permintaan GTyipe."));
         } else {
+          this._lastGrounding = res.grounding || null;
           resolve(res.text);
         }
       });
