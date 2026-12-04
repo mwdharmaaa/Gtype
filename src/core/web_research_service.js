@@ -14,7 +14,13 @@ const STOPWORDS_RE =
   /\b(tolong(?:in)?|coba|kamu|kamua|aku|saya|anda|kita|untuk|buat(?:in|kan)?|bikin(?:in)?|kasih|daftar|pustaka(?:nya)?|dapus|kepustakaan|cari(?:kan|lah|in)?|nyari(?:in)?|bantuin|bantu|aja|saja|yang|relevan|sesuai|sama|dengan|isi|tulisan|naskah|dokumen|paper(?:nya)?|laporan|topik|sumber(?:nya)?|referensi(?:nya)?|dari|tentang|mengenai|browsing|browse|search|mohon|dong|ya|sih|nih|itu|ini|sekarang|langsung|lebih|bagus|lengkap|tanpa|judul|bab|pendahuluan|kajian|teori|landasan|pembahasan|kesimpulan|metode|metodologi|penutup|latar|belakang|rumusan|masalah|tujuan|manfaat|hasil|percobaan|praktikum|eksperimen|tabel|gambar|halaman|berdasarkan|dapat|ditarik|dijelaskan|dilakukan|menggunakan|membuat|terjadi|menjadi|merupakan|adalah|sebagai|tersebut|karena|karna|sehingga|namun|tetapi|maupun|bahwa|pada|dalam|kali|dua|tiga|satu|pertama|kedua|ketiga|kurangnya|tidak|bisa|harus|akan|telah|sudah|secara|antara|atas|bawah|bagi|oleh|lain|sangat|hanya|juga|atau|dan|di|ke|serta|terhadap|yaitu|yakni|hal|agar|supaya|bila|jika|saat|ketika|membahas|menjelaskan|penyebab|kegagalan|proses)\b/gi;
 
 const BLOCKED_HOST_RE =
-  /^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[::1\]|::1|.*\.local)$/i;
+  /^(?:localhost|.*\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[::1?\]|::1?|\[::ffff:[^\]]+\]|::ffff:.*|\[fe80:[^\]]+\]|\[f[cd][0-9a-f]{2}:[^\]]+\]|metadata\.google\.internal|.*\.local|.*\.internal|\d+|0x[0-9a-f]+)$/i;
+
+function isBlockedPublicUrl(parsed) {
+  if (!parsed || !/^https?:$/i.test(parsed.protocol)) return true;
+  if (parsed.username || parsed.password) return true;
+  return BLOCKED_HOST_RE.test(String(parsed.hostname || "").trim());
+}
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
   const controller = new AbortController();
@@ -151,8 +157,8 @@ async function queryDuckDuckGo(query) {
   if (!html) return [];
 
   const results = [];
-  const linkRe = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  const snippetRe = /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
+  const linkRe = /<a[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const snippetRe = /<a[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/a>|<div[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi;
   const snippets = [];
   let sm;
   while ((sm = snippetRe.exec(html)) !== null) {
@@ -292,19 +298,51 @@ export const WebResearchService = {
     } catch {
       return { ok: false, url: String(rawUrl || ""), error: "Invalid URL" };
     }
-    if (!/^https?:$/i.test(parsed.protocol) || BLOCKED_HOST_RE.test(parsed.hostname)) {
+    if (isBlockedPublicUrl(parsed)) {
       return { ok: false, url: parsed.href, error: "Blocked non-public URL" };
     }
-    const res = await fetchWithTimeout(parsed.href, {}, 5500);
-    if (!res || !res.ok) {
-      return { ok: false, url: parsed.href, error: `HTTP ${res?.status || 0}` };
+
+    let currentUrl = parsed.href;
+    let res = null;
+    for (let hop = 0; hop <= 2; hop++) {
+      res = await fetchWithTimeout(currentUrl, { redirect: "manual" }, 5500);
+      if (!res) {
+        return { ok: false, url: currentUrl, error: "HTTP 0" };
+      }
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers?.get?.("location") || "";
+        if (!loc || hop === 2) {
+          return { ok: false, url: currentUrl, error: "Blocked redirect target" };
+        }
+        let nextParsed;
+        try {
+          nextParsed = new URL(loc, currentUrl);
+        } catch {
+          return { ok: false, url: currentUrl, error: "Invalid redirect URL" };
+        }
+        if (isBlockedPublicUrl(nextParsed)) {
+          return { ok: false, url: currentUrl, error: "Blocked non-public redirect URL" };
+        }
+        currentUrl = nextParsed.href;
+        continue;
+      }
+      break;
     }
-    const html = await res.text().catch(() => "");
+
+    if (!res || !res.ok) {
+      return { ok: false, url: currentUrl, error: `HTTP ${res?.status || 0}` };
+    }
+    const contentType = String(res.headers?.get?.("content-type") || "").toLowerCase();
+    if (contentType && !/^(?:text\/|application\/(?:xhtml\+xml|xml|json|javascript|ld\+json))/.test(contentType)) {
+      return { ok: false, url: currentUrl, error: `Unsupported content type: ${contentType}` };
+    }
+    const rawHtml = await res.text().catch(() => "");
+    const html = rawHtml.slice(0, 120000);
     const text = decodeHtmlEntities(
       html
         .replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, " ")
         .replace(/<[^>]+>/g, " ")
     ).replace(/\s+/g, " ").trim().slice(0, 6000);
-    return { ok: true, url: parsed.href, text };
+    return { ok: true, url: currentUrl, text };
   }
 };
