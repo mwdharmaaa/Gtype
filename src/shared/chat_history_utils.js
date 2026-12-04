@@ -53,7 +53,7 @@
 
   function normalizeMessageForStorage(msg, maxInlineChars = DEFAULT_MAX_INLINE_CHARS) {
     if (!msg || typeof msg !== "object") return null;
-    const role = msg.role === "model" ? "model" : "user";
+    const role = (msg.role === "model" || msg.role === "assistant") ? "model" : "user";
     const attachments = Array.isArray(msg.attachments)
       ? msg.attachments.map((a) => sanitizeAttachmentForStorage(a, maxInlineChars)).filter(Boolean)
       : [];
@@ -83,7 +83,7 @@
     const out = [];
     for (const msg of messages) {
       if (!msg || msg.failed) continue;
-      const role = msg.role === "model" ? "model" : (msg.role === "user" ? "user" : null);
+      const role = (msg.role === "model" || msg.role === "assistant") ? "model" : (msg.role === "user" ? "user" : null);
       if (!role) continue;
       const entry = { role, text: String(msg.text ?? "") };
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {

@@ -130,10 +130,17 @@ async function writeRawState(sessions, activeByDoc) {
   }
 }
 
+const FORBIDDEN_DOC_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeDocKey(docKey) {
+  return typeof docKey === "string" && docKey.length > 0 && !FORBIDDEN_DOC_KEYS.has(docKey);
+}
+
 function resolveDocActiveSessionId(sessions, activeByDoc, docKey) {
-  const candidateId = docKey && activeByDoc[docKey] ? activeByDoc[docKey] : null;
+  if (!isSafeDocKey(docKey)) return null;
+  const candidateId = activeByDoc && Object.hasOwn(activeByDoc, docKey) ? activeByDoc[docKey] : null;
   if (candidateId && sessions.some((s) => s.id === candidateId)) return candidateId;
-  const fallback = docKey ? sessions.find((s) => s.docKey === docKey) : null;
+  const fallback = sessions.find((s) => s.docKey === docKey);
   return fallback ? fallback.id : null;
 }
 
@@ -152,8 +159,8 @@ export const ChatHistoryStore = {
       const raw = await readRawState();
       const nextSessions = utils.upsertSessionInList(raw[CHAT_STORAGE_KEYS.SESSIONS], sessionInput);
       const saved = nextSessions[0];
-      const activeByDoc = { ...raw[CHAT_STORAGE_KEYS.ACTIVE_BY_DOC] };
-      if (saved?.docKey && saved?.id) activeByDoc[saved.docKey] = saved.id;
+      const activeByDoc = Object.assign({}, raw[CHAT_STORAGE_KEYS.ACTIVE_BY_DOC]);
+      if (isSafeDocKey(saved?.docKey) && saved?.id) activeByDoc[saved.docKey] = saved.id;
       const result = await writeRawState(nextSessions, activeByDoc);
       return {
         ok: result.ok,
@@ -169,9 +176,9 @@ export const ChatHistoryStore = {
       const raw = await readRawState();
       const sessions = raw[CHAT_STORAGE_KEYS.SESSIONS];
       const activeByDoc = { ...raw[CHAT_STORAGE_KEYS.ACTIVE_BY_DOC] };
-      if (sessionId && sessions.some((s) => s.id === sessionId)) {
+      if (isSafeDocKey(docKey) && sessionId && sessions.some((s) => s.id === sessionId)) {
         activeByDoc[docKey] = sessionId;
-      } else {
+      } else if (isSafeDocKey(docKey)) {
         delete activeByDoc[docKey];
       }
       await writeRawState(sessions, activeByDoc);
