@@ -5,6 +5,7 @@
  */
 
 import { PromptTemplates } from "./prompt_templates.js";
+import { WebResearchService } from "./web_research_service.js";
 import "../shared/attachment_utils.js";
 
 const DEFAULT_TIMEOUT_MS = 75000; // 75 seconds for long-form academic chapters and discussions
@@ -22,6 +23,57 @@ function normalizeGeminiModel(model) {
     return model.includes("pro") ? "gemini-3.8-pro" : defaultModel;
   }
   return model;
+}
+
+function hasUrlInContents(contentsPayload) {
+  for (const item of contentsPayload || []) {
+    for (const part of item?.parts || []) {
+      if (typeof part?.text === "string" && /https?:\/\/\S+/i.test(part.text)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function buildGeminiTools(contentsPayload, useWebSearch = true) {
+  if (useWebSearch === false) return undefined;
+  const tools = [{ google_search: {} }];
+  if (hasUrlInContents(contentsPayload)) {
+    tools.push({ url_context: {} });
+  }
+  return tools;
+}
+
+function extractGeminiCandidateResult(data) {
+  const candidate = data?.candidates?.[0];
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+  const primaryParts = parts.filter((p) => !p?.thought && typeof p?.text === "string").map((p) => p.text);
+  const fallbackParts = primaryParts.length > 0
+    ? primaryParts
+    : parts.filter((p) => typeof p?.text === "string").map((p) => p.text);
+  const text = fallbackParts.join("").trim();
+
+  const gm = candidate?.groundingMetadata || null;
+  const queries = Array.isArray(gm?.webSearchQueries)
+    ? gm.webSearchQueries.map((q) => String(q || "").trim()).filter(Boolean)
+    : [];
+  const rawChunks = Array.isArray(gm?.groundingChunks) ? gm.groundingChunks : [];
+  const seen = new Set();
+  const sources = [];
+  for (const chunk of rawChunks) {
+    const uri = String(chunk?.web?.uri || "").trim();
+    if (!/^https?:\/\//i.test(uri) || seen.has(uri)) continue;
+    seen.add(uri);
+    sources.push({
+      uri,
+      title: String(chunk?.web?.title || uri).trim()
+    });
+  }
+  return {
+    text,
+    grounding: { queries, sources }
+  };
 }
 
 export const AIClient = {
@@ -50,7 +102,12 @@ export const AIClient = {
     }
   },
 
-  async executeGemini({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45, retryDelayMs = 1200 }) {
+  async executeGemini(options) {
+    const res = await this.executeGeminiDetailed(options);
+    return res.text;
+  },
+
+  async executeGeminiDetailed({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45, retryDelayMs = 1200, useWebSearch = true }) {
     if (!apiKey) {
       throw new Error("API Key belum diisi. Masukkan Gemini API Key di tab Pengaturan.");
     }
@@ -79,6 +136,7 @@ export const AIClient = {
     }
 
     const failures = [];
+    const initialTools = buildGeminiTools(contentsPayload, useWebSearch);
 
     const runSingleModel = async (currentModel) => {
       triedSet.add(currentModel);
@@ -93,6 +151,10 @@ export const AIClient = {
             maxOutputTokens: 32768
           }
         };
+
+        if (initialTools) {
+          payload.tools = initialTools.map((t) => ({ ...t }));
+        }
 
         if (systemDirective) {
           payload.systemInstruction = {
@@ -121,10 +183,25 @@ export const AIClient = {
           if (!response.ok) {
             const errorData = await response.json().catch(() => ({}));
             const message = errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`;
+            const lowerMsg = message.toLowerCase();
 
-            // If systemInstruction is rejected, try again without it
-            if (payload.systemInstruction && message.toLowerCase().includes("systeminstruction")) {
-              delete payload.systemInstruction;
+            // Retry once without rejected fields (tools / url_context / systemInstruction)
+            const isToolsRejection = Boolean(payload.tools) && /(?:tools|google_search|url_context|grounding|search)/i.test(lowerMsg);
+            const isSysRejection = Boolean(payload.systemInstruction) && lowerMsg.includes("systeminstruction");
+
+            if (response.status === 400 && (isToolsRejection || isSysRejection)) {
+              let toolsRejected = false;
+              if (isToolsRejection) {
+                if (lowerMsg.includes("url_context") && payload.tools.some((t) => t.url_context)) {
+                  payload.tools = [{ google_search: {} }];
+                } else {
+                  delete payload.tools;
+                  toolsRejected = true;
+                }
+              }
+              if (isSysRejection) {
+                delete payload.systemInstruction;
+              }
               const retryRes = await fetch(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -132,8 +209,8 @@ export const AIClient = {
               });
               if (retryRes.ok) {
                 const retryData = await retryRes.json();
-                const retryText = retryData.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (retryText) return { ok: true, text: retryText.trim() };
+                const extracted = extractGeminiCandidateResult(retryData);
+                if (extracted.text) return { ok: true, ...extracted, toolsRejected };
               }
             }
 
@@ -141,7 +218,7 @@ export const AIClient = {
               return { ok: false, fatal: true, error: new Error(`Gemini API Key ditolak (${currentModel}): ${message}`) };
             }
 
-            const isHighDemand = response.status === 503 || response.status === 429 || message.toLowerCase().includes("high demand") || message.toLowerCase().includes("spikes in demand");
+            const isHighDemand = response.status === 503 || response.status === 429 || lowerMsg.includes("high demand") || lowerMsg.includes("spikes in demand");
             if (isHighDemand && attempt < maxAttempts) {
               console.warn(`[GTyipe] ${currentModel} returned ${response.status} high demand. Retrying in ${retryDelayMs}ms...`);
               await new Promise(r => setTimeout(r, retryDelayMs * attempt));
@@ -154,16 +231,15 @@ export const AIClient = {
           }
 
           const data = await response.json();
-          const candidate = data.candidates?.[0];
-          const text = candidate?.content?.parts?.[0]?.text;
+          const extracted = extractGeminiCandidateResult(data);
 
-          if (!text) {
+          if (!extracted.text) {
             const err = new Error(`Model ${currentModel} tidak menghasilkan respons teks yang valid.`);
             failures.push({ model: currentModel, status: 200, highDemand: false, message: err.message });
             return { ok: false, fatal: false, error: err };
           }
 
-          return { ok: true, text: text.trim() };
+          return { ok: true, ...extracted, toolsRejected: false };
         } catch (err) {
           clearTimeout(timeoutId);
           const wrapped = (err.name === "AbortError" || (err.message && err.message.toLowerCase().includes("abort")))
@@ -179,7 +255,7 @@ export const AIClient = {
 
     for (const currentModel of modelsToTry) {
       const outcome = await runSingleModel(currentModel);
-      if (outcome.ok) return outcome.text;
+      if (outcome.ok) return { text: outcome.text, grounding: outcome.grounding, toolsRejected: outcome.toolsRejected };
       if (outcome.fatal) throw outcome.error;
     }
 
@@ -191,7 +267,7 @@ export const AIClient = {
       if (extraTried >= 3) break;
       extraTried++;
       const outcome = await runSingleModel(live.id);
-      if (outcome.ok) return outcome.text;
+      if (outcome.ok) return { text: outcome.text, grounding: outcome.grounding, toolsRejected: outcome.toolsRejected };
       if (outcome.fatal) throw outcome.error;
     }
 
@@ -293,7 +369,12 @@ export const AIClient = {
     return this.executeOpenAI({ apiKey, model, prompt, temperature });
   },
 
-  async generateChat(settings, { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] }) {
+  async generateChat(settings, options) {
+    const res = await this.generateChatDetailed(settings, options);
+    return res.text;
+  },
+
+  async generateChatDetailed(settings, { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] }) {
     let { provider = "gemini", apiKey, model = "gemini-3.8-flash", temperature } = settings;
 
     const systemDirective = PromptTemplates.getSystemDirective(mode, pageProfile);
@@ -313,55 +394,94 @@ export const AIClient = {
       }
     }
     if (mode === "chat") {
-      contextPrefix += "[Mode Diskusi Tanya Jawab Murni: Jawab pertanyaan pengguna secara faktual dan akurat berdasarkan ISI DOKUMEN AKTIF; JANGAN membuat blok <<<DRAF_DOKUMEN>>> atau daftar pustaka palsu.]\n\n";
+      contextPrefix += "[Mode Diskusi Tanya Jawab Murni: Jawab pertanyaan pengguna secara faktual dan akurat berdasarkan ISI DOKUMEN AKTIF serta hasil pencarian web (google_search) bila diperlukan; JANGAN membuat blok <<<DRAF_DOKUMEN>>> atau daftar pustaka palsu.]\n\n";
     }
     if (Array.isArray(attachments) && attachments.length > 0) {
       const names = attachments.map((a) => `${a.name} (${a.mimeType})`).join(", ");
       contextPrefix += `[Lampiran Pengguna: ${attachments.length} file - ${names}. Baca dan analisis isi gambar/dokumen lampiran secara akurat; dilarang mengarang angka atau kutipan yang tidak ada di lampiran maupun dokumen.]\n\n`;
     }
-    const currentPromptText = `${contextPrefix}${prompt.trim()}`;
+    let currentPromptText = `${contextPrefix}${prompt.trim()}`;
 
     if (provider === "gemini") {
       model = normalizeGeminiModel(model);
 
-      // Build Gemini contents array from history + current message
-      const contents = [];
-      if (Array.isArray(history)) {
-        for (const item of history) {
-          const role = (item.role === "model" || item.role === "assistant") ? "model" : "user";
-          const text = item.text || item.content || "";
-          const itemAtts = Array.isArray(item.attachments) ? item.attachments : [];
-          if (text || itemAtts.length > 0) {
-            const parts = (role === "user" && itemAtts.length > 0 && attUtils?.buildGeminiParts)
-              ? attUtils.buildGeminiParts(text, itemAtts)
-              : [{ text }];
-            contents.push({ role, parts });
+      const buildContents = (turnText) => {
+        const out = [];
+        if (Array.isArray(history)) {
+          for (const item of history) {
+            const role = (item.role === "model" || item.role === "assistant") ? "model" : "user";
+            const text = item.text || item.content || "";
+            const itemAtts = Array.isArray(item.attachments) ? item.attachments : [];
+            if (text || itemAtts.length > 0) {
+              const parts = (role === "user" && itemAtts.length > 0 && attUtils?.buildGeminiParts)
+                ? attUtils.buildGeminiParts(text, itemAtts)
+                : [{ text }];
+              out.push({ role, parts });
+            }
           }
         }
-      }
-
-      const currentParts = (Array.isArray(attachments) && attachments.length > 0 && attUtils?.buildGeminiParts)
-        ? attUtils.buildGeminiParts(currentPromptText, attachments)
-        : [{ text: currentPromptText }];
-      contents.push({
-        role: "user",
-        parts: currentParts
-      });
+        const currentParts = (Array.isArray(attachments) && attachments.length > 0 && attUtils?.buildGeminiParts)
+          ? attUtils.buildGeminiParts(turnText, attachments)
+          : [{ text: turnText }];
+        out.push({ role: "user", parts: currentParts });
+        return out;
+      };
 
       const tempToUse = temperature !== undefined
         ? temperature
         : (mode === "chat" ? 0.25 : (mode === "discuss" ? 0.55 : 0.45));
 
-      return this.executeGemini({
+      const primary = await this.executeGeminiDetailed({
         apiKey,
         model,
-        contents,
+        contents: buildContents(currentPromptText),
         systemDirective,
-        temperature: tempToUse
+        temperature: tempToUse,
+        useWebSearch: true
       });
+
+      const needsAcademicFallback =
+        WebResearchService.shouldSearchWeb(prompt) &&
+        (primary.toolsRejected || (!primary.grounding?.sources?.length && !primary.grounding?.queries?.length));
+
+      if (needsAcademicFallback) {
+        const research = await WebResearchService.searchReferences(prompt, pageProfile);
+        if (research.sources.length > 0) {
+          const enrichedTurn = `${currentPromptText}\n\n${research.contextText}`;
+          const retry = await this.executeGeminiDetailed({
+            apiKey,
+            model,
+            contents: buildContents(enrichedTurn),
+            systemDirective,
+            temperature: tempToUse,
+            useWebSearch: false
+          });
+          return {
+            text: retry.text,
+            grounding: {
+              queries: [research.query],
+              sources: research.sources.map((s) => ({ title: s.title, uri: s.uri }))
+            }
+          };
+        }
+      }
+
+      return { text: primary.text, grounding: primary.grounding || { queries: [], sources: [] } };
     }
 
     // OpenAI provider
+    let oaiGrounding = { queries: [], sources: [] };
+    if (WebResearchService.shouldSearchWeb(prompt)) {
+      const research = await WebResearchService.searchReferences(prompt, pageProfile);
+      if (research.sources.length > 0) {
+        currentPromptText = `${currentPromptText}\n\n${research.contextText}`;
+        oaiGrounding = {
+          queries: [research.query],
+          sources: research.sources.map((s) => ({ title: s.title, uri: s.uri }))
+        };
+      }
+    }
+
     const messages = [];
     if (Array.isArray(history)) {
       for (const item of history) {
@@ -383,12 +503,13 @@ export const AIClient = {
       ? temperature
       : (mode === "chat" ? 0.25 : (mode === "discuss" ? 0.4 : 0.2));
 
-    return this.executeOpenAI({
+    const text = await this.executeOpenAI({
       apiKey,
       model,
       messages,
       systemDirective,
       temperature: tempToUse
     });
+    return { text, grounding: oaiGrounding };
   }
 };
