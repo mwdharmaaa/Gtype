@@ -24,7 +24,10 @@
     "https://api.crossref.org/*",
     "https://api.openalex.org/*",
     "https://id.wikipedia.org/*",
-    "https://en.wikipedia.org/*"
+    "https://en.wikipedia.org/*",
+    "https://www.googleapis.com/*",
+    "https://html.duckduckgo.com/*",
+    "https://*/*"
   ],
   "background": {
     "service_worker": "background.js",

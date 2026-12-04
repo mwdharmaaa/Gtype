@@ -6,6 +6,7 @@
 
 import { PromptTemplates } from "./prompt_templates.js";
 import { WebResearchService } from "./web_research_service.js";
+import { AgentToolsRunner } from "./agent_tools_runner.js";
 import "../shared/attachment_utils.js";
 
 const DEFAULT_TIMEOUT_MS = 75000; // 75 seconds for long-form academic chapters and discussions
@@ -107,7 +108,7 @@ export const AIClient = {
     return res.text;
   },
 
-  async executeGeminiDetailed({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45, retryDelayMs = 1200, useWebSearch = true }) {
+  async executeGeminiDetailed({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45, retryDelayMs = 1200, useWebSearch = true, skipPlainRetryOnToolsRejection = false }) {
     if (!apiKey) {
       throw new Error("API Key belum diisi. Masukkan Gemini API Key di tab Pengaturan.");
     }
@@ -197,6 +198,8 @@ export const AIClient = {
               if (isToolsRejection) {
                 if (response.status === 400 && lowerMsg.includes("url_context") && payload.tools.some((t) => t.url_context)) {
                   payload.tools = [{ google_search: {} }];
+                } else if (skipPlainRetryOnToolsRejection && !isSysRejection) {
+                  return { ok: true, text: "", grounding: { queries: [], sources: [] }, toolsRejected: true };
                 } else {
                   delete payload.tools;
                   toolsRejected = true;
@@ -384,6 +387,7 @@ export const AIClient = {
 
   async generateChat(settings, options) {
     const res = await this.generateChatDetailed(settings, options);
+    this._lastGrounding = res.grounding || null;
     return res.text;
   },
 
@@ -444,23 +448,42 @@ export const AIClient = {
         ? temperature
         : (mode === "chat" ? 0.25 : (mode === "discuss" ? 0.55 : 0.45));
 
+      const shouldBrowse = WebResearchService.shouldSearchWeb(prompt);
       const primary = await this.executeGeminiDetailed({
         apiKey,
         model,
         contents: buildContents(currentPromptText),
         systemDirective,
         temperature: tempToUse,
-        useWebSearch: true
+        useWebSearch: true,
+        skipPlainRetryOnToolsRejection: shouldBrowse
       });
 
-      const needsAcademicFallback =
-        WebResearchService.shouldSearchWeb(prompt) &&
-        (primary.toolsRejected || (!primary.grounding?.sources?.length && !primary.grounding?.queries?.length));
+      const needsAutonomousBrowse =
+        shouldBrowse &&
+        (primary.toolsRejected || !primary.text || (!primary.grounding?.sources?.length && !primary.grounding?.queries?.length));
 
-      if (needsAcademicFallback) {
-        const research = await WebResearchService.searchReferences(prompt, pageProfile);
-        if (research.sources.length > 0) {
-          const enrichedTurn = `${currentPromptText}\n\n${research.contextText}`;
+      if (needsAutonomousBrowse) {
+        try {
+          const toolResult = await AgentToolsRunner.runGeminiToolLoop({
+            apiKey,
+            model,
+            contents: buildContents(currentPromptText),
+            systemDirective,
+            temperature: tempToUse
+          });
+          if (toolResult.text && (toolResult.grounding?.sources?.length > 0 || toolResult.grounding?.queries?.length > 0)) {
+            return toolResult;
+          }
+        } catch (toolErr) {
+          console.warn("[GTyipe] AgentToolsRunner Gemini fallback triggered:", toolErr.message);
+        }
+
+        const research = await WebResearchService.searchReferences(prompt, pageProfile, history);
+        if (research.sources.length > 0 || !primary.text) {
+          const enrichedTurn = research.sources.length > 0
+            ? `${currentPromptText}\n\n${research.contextText}`
+            : currentPromptText;
           const retry = await this.executeGeminiDetailed({
             apiKey,
             model,
@@ -472,7 +495,7 @@ export const AIClient = {
           return {
             text: retry.text,
             grounding: {
-              queries: [research.query],
+              queries: research.query ? [research.query] : [],
               sources: research.sources.map((s) => ({ title: s.title, uri: s.uri }))
             }
           };
@@ -483,18 +506,6 @@ export const AIClient = {
     }
 
     // OpenAI provider
-    let oaiGrounding = { queries: [], sources: [] };
-    if (WebResearchService.shouldSearchWeb(prompt)) {
-      const research = await WebResearchService.searchReferences(prompt, pageProfile);
-      if (research.sources.length > 0) {
-        currentPromptText = `${currentPromptText}\n\n${research.contextText}`;
-        oaiGrounding = {
-          queries: [research.query],
-          sources: research.sources.map((s) => ({ title: s.title, uri: s.uri }))
-        };
-      }
-    }
-
     const messages = [];
     if (Array.isArray(history)) {
       for (const item of history) {
@@ -515,6 +526,49 @@ export const AIClient = {
     const tempToUse = temperature !== undefined
       ? temperature
       : (mode === "chat" ? 0.25 : (mode === "discuss" ? 0.4 : 0.2));
+
+    let oaiGrounding = { queries: [], sources: [] };
+    if (WebResearchService.shouldSearchWeb(prompt)) {
+      const research = await WebResearchService.searchReferences(prompt, pageProfile, history);
+      if (research.sources.length > 0) {
+        const lastMsg = messages[messages.length - 1];
+        if (typeof lastMsg.content === "string") {
+          lastMsg.content = `${lastMsg.content}\n\n${research.contextText}`;
+        } else if (Array.isArray(lastMsg.content)) {
+          lastMsg.content = [...lastMsg.content, { type: "text", text: `\n\n${research.contextText}` }];
+        }
+        oaiGrounding = {
+          queries: research.query ? [research.query] : [],
+          sources: research.sources.map((s) => ({ title: s.title, uri: s.uri }))
+        };
+      }
+
+      try {
+        const toolResult = await AgentToolsRunner.runOpenAIToolLoop({
+          apiKey,
+          model,
+          messages,
+          systemDirective,
+          temperature: tempToUse
+        });
+        if (toolResult.text) {
+          const mergedQueries = [...new Set([...oaiGrounding.queries, ...(toolResult.grounding?.queries || [])])];
+          const sourceMap = new Map();
+          for (const src of [...(toolResult.grounding?.sources || []), ...oaiGrounding.sources]) {
+            if (src?.uri && !sourceMap.has(src.uri)) sourceMap.set(src.uri, src);
+          }
+          return {
+            text: toolResult.text,
+            grounding: {
+              queries: mergedQueries,
+              sources: [...sourceMap.values()]
+            }
+          };
+        }
+      } catch (toolErr) {
+        console.warn("[GTyipe] AgentToolsRunner OpenAI fallback triggered:", toolErr.message);
+      }
+    }
 
     const text = await this.executeOpenAI({
       apiKey,
