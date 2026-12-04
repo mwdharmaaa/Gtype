@@ -30,6 +30,8 @@ test("manifest.json, sidepanel.html, and content_scripts maintain valid paths an
   assert.ok(idx("src/shared/ai_detector.js") > idx("src/shared/anti_slop_rules.js"));
   assert.ok(idx("src/shared/attachment_utils.js") < idx("src/content/in_page_agent.js"));
   assert.ok(idx("src/shared/chat_edit_utils.js") < idx("src/content/in_page_agent.js"));
+  assert.ok(idx("src/shared/chat_history_utils.js") < idx("src/content/agent/session_history_ui.js"));
+  assert.ok(idx("src/content/agent/session_history_ui.js") < idx("src/content/in_page_agent.js"));
   assert.ok(idx("src/content/typer/editor_bridge.js") < idx("src/content/auto_typer.js"));
   assert.ok(idx("src/content/typer/draft_parser.js") < idx("src/content/auto_typer.js"));
   assert.ok(idx("src/content/typer/keystroke_engine.js") < idx("src/content/auto_typer.js"));

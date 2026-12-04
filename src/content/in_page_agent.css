@@ -444,6 +444,7 @@
 .gemini-history-item {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
   border-radius: 8px;
@@ -454,6 +455,44 @@
   overflow: hidden;
   text-overflow: ellipsis;
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.gemini-history-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gemini-history-delete-btn {
+  opacity: 0;
+  background: transparent;
+  border: none;
+  color: #80868b;
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.gemini-history-item:hover .gemini-history-delete-btn,
+.gemini-history-item.active .gemini-history-delete-btn {
+  opacity: 1;
+}
+
+.gemini-history-delete-btn:hover {
+  color: #f1f3f4;
+  background-color: #3c4043;
+}
+
+.gemini-history-empty {
+  color: #80868b;
+  font-size: 11px;
+  padding: 8px 10px;
 }
 
 .gemini-history-item:hover {

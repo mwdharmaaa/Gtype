@@ -12,6 +12,7 @@
     "sidePanel",
     "activeTab",
     "storage",
+    "unlimitedStorage",
     "scripting",
     "clipboardRead",
     "clipboardWrite"
@@ -58,6 +59,7 @@
         "src/shared/ai_detector.js",
         "src/shared/attachment_utils.js",
         "src/shared/chat_edit_utils.js",
+        "src/shared/chat_history_utils.js",
         "src/shared/response_parser.js",
         "src/content/ui/docs_ui_scanner.js",
         "src/content/ui/docs_ui_driver.js",
@@ -82,6 +84,7 @@
         "src/content/page_learner.js",
         "src/content/docs_observer.js",
         "src/content/docs_bridge.js",
+        "src/content/agent/session_history_ui.js",
         "src/content/in_page_agent.js"
       ],
       "run_at": "document_idle"
