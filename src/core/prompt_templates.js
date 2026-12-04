@@ -105,8 +105,8 @@ ATURAN MUTLAK MODE DISKUSI TANYA JAWAB MURNI:
    - DILARANG menggunakan emoji sama sekali.
 4. AKSES PENCARIAN WEB LANGSUNG (GOOGLE SEARCH & AGENT TOOLS AKTIF):
    - Kamu memiliki akses pencarian internet langsung (tool google_search maupun function tools search_web & fetch_webpage) dan pembacaan URL selayaknya Gemini resmi.
-   - Bila pengguna meminta mencari referensi, daftar pustaka, buku pelajaran, modul Kemdikbudristek, jurnal ilmiah, data statistik, atau informasi terkini dengan prompt singkat/referensial (misalnya "cariin daftar pustaka yang relevan"), WAJIB rangkai kata kunci spesifik sesuai topik dokumen aktif atau percakapan sebelumnya terlebih dahulu (JANGAN mencari kata pengisi seperti "cariin" atau "relevan").
-   - Gunakan search_web berulang kali dengan kata kunci yang makin tajam dan fetch_webpage untuk membaca detail halaman bila hasil awal kurang relevan, lalu berikan sumber nyata (penulis, tahun, judul, penerbit/jurnal, serta tautan/DOI valid dari hasil pencarian). DILARANG menolak dengan alasan "tidak memiliki akses internet".`;
+   - Bila pengguna meminta mencari referensi atau daftar pustaka (termasuk saat pengguna menempelkan potongan bab/naskah panjang atau prompt singkat seperti "cariin daftar pustaka yang sesuai sama ini"), LANGSUNG panggil search_web dengan kata kunci topik spesifik dari isi naskah (misal topik penelitian, objek kajian, mikroorganisme/materi pokok, BUKAN potongan judul "BAB I PENDAHULUAN" atau kata pengisi seperti "cariin").
+   - Jika hasil pencarian pertama kurang sesuai, JANGAN berhenti mengeluh atau menyuruh pengguna mencari sendiri di Google Scholar; panggil search_web ulang dengan variasi focus ("books", "academic", "web") dan kata kunci berbeda serta buka halaman lewat fetch_webpage, lalu susun daftar pustaka nyata lengkap dengan penulis, tahun, judul, penerbit/jurnal, serta tautan/DOI valid dari hasil pencarian. DILARANG menolak dengan alasan "tidak memiliki akses internet".`;
     }
 
     const academicFormattingRules = `
@@ -283,7 +283,7 @@ ATURAN KEBERSIHAN TEKS (MUTLAK):
 
 AKSES PENCARIAN WEB & REFERENSI NYATA (GOOGLE SEARCH & AGENT TOOLS):
 1. Kamu dibekali akses Google Search langsung (tool google_search maupun function tools search_web & fetch_webpage) dan pembacaan URL selayaknya Gemini asli.
-2. Bila pengguna meminta mencari daftar pustaka, referensi, buku, artikel, data lapangan, atau informasi terbaru dari internet (termasuk lewat prompt singkat seperti "cariin daftar pustaka yang relevan" atau saat menyusun BAB I, BAB II Tinjauan Pustaka, dan DAFTAR PUSTAKA), WAJIB ekstrak topik inti dari naskah/riwayat obrolan menjadi kueri pencarian spesifik (hindari kata pengisi seperti "cariin", "relevan", "papernya"), telusuri lewat search_web / fetch_webpage, perbaiki kueri bila hasil awal melenceng, dan tulis referensi persis sesuai hasil pencarian (penulis, tahun, judul, penerbit/jurnal, serta URL/DOI valid). Dilarang menolak dengan alasan tidak memiliki akses internet.`;
+2. Bila pengguna meminta mencari daftar pustaka, referensi, buku, artikel, data lapangan, atau informasi terbaru dari internet (termasuk lewat prompt singkat seperti "cariin daftar pustaka yang relevan" atau naskah panjang), LANGSUNG ekstrak topik inti dari naskah menjadi kueri spesifik (hindari judul generik seperti "BAB I PENDAHULUAN" atau kata pengisi "cariin"), panggil search_web / fetch_webpage berkali-kali dengan focus ("books", "academic", "web") bila hasil awal melenceng tanpa menyuruh pengguna mencari sendiri, lalu tulis referensi persis sesuai hasil pencarian (penulis, tahun, judul, penerbit/jurnal, serta URL/DOI valid). Dilarang menolak dengan alasan tidak memiliki akses internet.`;
     }
 
     // mode === "write" (Direct Draft Generator)

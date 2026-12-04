@@ -411,7 +411,7 @@ export const AIClient = {
       }
     }
     if (mode === "chat") {
-      contextPrefix += "[Mode Diskusi Tanya Jawab Murni: Jawab pertanyaan pengguna secara faktual dan akurat berdasarkan ISI DOKUMEN AKTIF serta hasil pencarian web (google_search) bila diperlukan; JANGAN membuat blok <<<DRAF_DOKUMEN>>> atau daftar pustaka palsu.]\n\n";
+      contextPrefix += "[Mode Diskusi Tanya Jawab Murni: Jawab pertanyaan pengguna secara faktual dan akurat berdasarkan ISI DOKUMEN AKTIF serta hasil pencarian web (google_search / search_web / fetch_webpage) bila diperlukan; JANGAN membuat blok <<<DRAF_DOKUMEN>>> atau daftar pustaka palsu.]\n\n";
     }
     if (Array.isArray(attachments) && attachments.length > 0) {
       const names = attachments.map((a) => `${a.name} (${a.mimeType})`).join(", ");
