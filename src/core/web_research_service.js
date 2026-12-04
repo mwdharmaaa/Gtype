@@ -11,7 +11,7 @@ const FORMAT_ONLY_RE =
   /^\s*(?:rapikan|ubah|ganti|atur|set|terapkan|jadikan)\s+(?:spasi|margin|font|ukuran|rata|nomor\s+halaman)\b/i;
 
 const STOPWORDS_RE =
-  /\b(tolong(?:in)?|coba|kamu|kamua|aku|saya|anda|kita|untuk|buat(?:in|kan)?|bikin(?:in)?|kasih|daftar|pustaka(?:nya)?|dapus|kepustakaan|cari(?:kan|lah|in)?|nyari(?:in)?|bantuin|bantu|aja|saja|yang|relevan|sesuai|sama|dengan|isi|tulisan|naskah|dokumen|paper(?:nya)?|laporan|topik|sumber(?:nya)?|referensi(?:nya)?|dari|tentang|mengenai|browsing|browse|search|mohon|dong|ya|sih|nih|itu|ini|sekarang|langsung|aja|lebih|bagus|lengkap|tanpa|judul)\b/gi;
+  /\b(tolong(?:in)?|coba|kamu|kamua|aku|saya|anda|kita|untuk|buat(?:in|kan)?|bikin(?:in)?|kasih|daftar|pustaka(?:nya)?|dapus|kepustakaan|cari(?:kan|lah|in)?|nyari(?:in)?|bantuin|bantu|aja|saja|yang|relevan|sesuai|sama|dengan|isi|tulisan|naskah|dokumen|paper(?:nya)?|laporan|topik|sumber(?:nya)?|referensi(?:nya)?|dari|tentang|mengenai|browsing|browse|search|mohon|dong|ya|sih|nih|itu|ini|sekarang|langsung|lebih|bagus|lengkap|tanpa|judul|bab|pendahuluan|kajian|teori|landasan|pembahasan|kesimpulan|metode|metodologi|penutup|latar|belakang|rumusan|masalah|tujuan|manfaat|hasil|percobaan|praktikum|eksperimen|tabel|gambar|halaman|berdasarkan|dapat|ditarik|dijelaskan|dilakukan|menggunakan|membuat|terjadi|menjadi|merupakan|adalah|sebagai|tersebut|karena|karna|sehingga|namun|tetapi|maupun|bahwa|pada|dalam|kali|dua|tiga|satu|pertama|kedua|ketiga|kurangnya|tidak|bisa|harus|akan|telah|sudah|secara|antara|atas|bawah|bagi|oleh|lain|sangat|hanya|juga|atau|dan|di|ke|serta|terhadap|yaitu|yakni|hal|agar|supaya|bila|jika|saat|ketika|membahas|menjelaskan|penyebab|kegagalan|proses)\b/gi;
 
 const BLOCKED_HOST_RE =
   /^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[::1\]|::1|.*\.local)$/i;
@@ -43,6 +43,7 @@ async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
 function extractCleanTokens(raw) {
   return String(raw || "")
     .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\bBAB\s+[IVXLCDM0-9]+\b/gi, " ")
     .replace(/[^\p{L}\p{N}\s-]/gu, " ")
     .replace(STOPWORDS_RE, " ")
     .replace(/\b\d+\b/g, " ")
@@ -50,10 +51,38 @@ function extractCleanTokens(raw) {
     .trim();
 }
 
+function rankDomainKeywords(cleanedText, limit = 7) {
+  const counts = new Map();
+  const display = new Map();
+  for (const token of String(cleanedText || "").split(/\s+/)) {
+    const low = token.toLowerCase();
+    if (low.length < 3) continue;
+    // Slight bonus for capitalized/Latin terms or longer domain nouns
+    const bonus = (/^[A-Z]/.test(token) ? 0.5 : 0) + (low.length >= 7 ? 0.35 : 0);
+    counts.set(low, (counts.get(low) || 0) + 1 + bonus);
+    if (!display.has(low)) display.set(low, token);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([low]) => display.get(low));
+}
+
 function buildSearchQuery(prompt, pageProfile = null, history = []) {
   const cleanedPrompt = extractCleanTokens(prompt);
-  if (cleanedPrompt.split(/\s+/).filter((w) => w.length >= 3).length >= 2) {
-    return cleanedPrompt.slice(0, 140);
+  const promptWords = cleanedPrompt.split(/\s+/).filter((w) => w.length >= 3);
+
+  // Short/focused user query: preserve word order directly
+  if (cleanedPrompt.length <= 140 && promptWords.length >= 2) {
+    return cleanedPrompt;
+  }
+
+  // Long pasted chapter/report prompt: extract highest-signal domain keywords across full prompt
+  if (cleanedPrompt.length > 140 && promptWords.length >= 3) {
+    const ranked = rankDomainKeywords(cleanedPrompt, 7);
+    if (ranked.length >= 2) {
+      return ranked.join(" ").slice(0, 140).trim();
+    }
   }
 
   const parts = [];
@@ -69,35 +98,26 @@ function buildSearchQuery(prompt, pageProfile = null, history = []) {
     const cleanOutline = extractCleanTokens(
       pageProfile.outline
         .filter((h) => !/^(?:BAB\s+[IVXLCDM]+|DAFTAR\s+(?:ISI|PUSTAKA)|KATA\s+PENGANTAR)$/i.test(String(h).trim()))
-        .slice(0, 4)
+        .slice(0, 6)
         .join(" ")
     );
     if (cleanOutline) parts.push(cleanOutline);
   }
 
-  const docBody = extractCleanTokens(String(pageProfile?.fullText || "").slice(0, 500));
+  const docBody = extractCleanTokens(String(pageProfile?.fullText || "").slice(0, 3500));
   if (docBody) parts.push(docBody);
 
-  if (parts.join(" ").trim().length < 12 && Array.isArray(history) && history.length > 0) {
+  if (parts.join(" ").trim().length < 18 && Array.isArray(history) && history.length > 0) {
     const recentHistory = history
       .slice(-4)
-      .map((m) => extractCleanTokens(String(m?.text || m?.content || "").slice(0, 260)))
+      .map((m) => extractCleanTokens(String(m?.text || m?.content || "").slice(0, 600)))
       .filter(Boolean)
       .join(" ");
     if (recentHistory) parts.push(recentHistory);
   }
 
-  const dedupedWords = [];
-  const seen = new Set();
-  for (const word of parts.join(" ").split(/\s+/)) {
-    const low = word.toLowerCase();
-    if (word.length < 3 || seen.has(low)) continue;
-    seen.add(low);
-    dedupedWords.push(word);
-    if (dedupedWords.length >= 8) break;
-  }
-
-  return dedupedWords.join(" ").slice(0, 140).trim() || "referensi karya ilmiah";
+  const ranked = rankDomainKeywords(parts.join(" "), 7);
+  return ranked.join(" ").slice(0, 140).trim() || "referensi karya ilmiah";
 }
 
 function unwrapDuckDuckGoHref(rawHref) {

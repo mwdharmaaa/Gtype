@@ -135,3 +135,23 @@ test("WebResearchService strips Indonesian slang like 'cariin' and falls back to
     globalThis.fetch = origFetch;
   }
 });
+
+test("WebResearchService ranks domain keywords across full pasted reports instead of taking leading BAB headings", () => {
+  const pastedReport = [
+    "BAB I PENDAHULUAN DAN KAJIAN TEORI",
+    "1.1 Latar Belakang Masalah",
+    "Praktikum biologi kali ini membahas proses pengolahan bahan pangan tradisional di sekolah.",
+    "1.2 Rumusan Masalah dan Tujuan Penulisan Laporan",
+    "Menjelaskan penyebab kegagalan proses pembuatan produk olahan susu sapi di tingkat SMP.",
+    "3.3 Kesimpulan",
+    "Berdasarkan dua kali percobaan yang telah dilakukan, dapat ditarik kesimpulan berikut:",
+    "Penggunaan starter yoghurt kemasan warung membuat proses pembuatan yoghurt pada percobaan pertama maupun kedua mengalami kegagalan karena susu menjadi basi dan berbau busuk.",
+    "Kegagalan tersebut disebabkan oleh kurangnya bakteri hidup di dalam starter yoghurt, sehingga bakteri asam laktat Lactobacillus bulgaricus dan Streptococcus thermophilus tidak mampu membentuk yoghurt.",
+    "cariin daftar pustaka yang sesuai sama ini"
+  ].join("\n");
+
+  const query = WebResearchService.buildSearchQuery(pastedReport, { docTitle: "Dokumen tanpa judul" });
+  assert.equal(/\b(bab|pendahuluan|kajian|latar|belakang|rumusan|masalah|kesimpulan|cariin)\b/i.test(query), false, `Query leaked structural heading boilerplate: ${query}`);
+  assert.ok(/yoghurt/i.test(query), `Expected 'yoghurt' in ranked query, got: ${query}`);
+  assert.ok(/bakteri|lactobacillus|laktat|starter|fermentasi/i.test(query), `Expected domain biology terms in ranked query, got: ${query}`);
+});
