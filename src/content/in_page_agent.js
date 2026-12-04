@@ -405,7 +405,6 @@
   let overlayMode = "discuss"; // "chat" | "discuss"
   let activePageProfile = null;
   let chatHistory = []; // [{ role: "user" | "model", text: string, attachments?: array }]
-  let recentPrompts = [];
   let pendingAttachments = [];
   let isTypingInProgress = false;
 
@@ -1104,23 +1103,59 @@
     }
 
     messagesList.appendChild(row);
-    chatScroll.scrollTo({ top: chatScroll.scrollHeight, behavior: "smooth" });
+    if (!msgOptions?.skipScroll) {
+      chatScroll.scrollTo({ top: chatScroll.scrollHeight, behavior: "smooth" });
+    }
   }
 
   // ==========================================================================
-  // Sidebar Session History
+  // Sidebar Session History (Persistent via chrome.storage.local)
   // ==========================================================================
-  function addHistoryItem(promptText) {
-    recentPrompts.push(promptText);
-    const item = document.createElement("div");
-    item.className = "gemini-history-item active";
-    item.textContent = promptText.length > 28 ? promptText.slice(0, 28) + "..." : promptText;
-    item.title = promptText;
-
-    // Deselect other items
-    document.querySelectorAll(".gemini-history-item").forEach(el => el.classList.remove("active"));
-    historyList.prepend(item);
+  function hydrateSession(session) {
+    messagesList.innerHTML = "";
+    pendingAttachments = [];
+    renderPendingOverlayAttachments();
+    if (!session || !Array.isArray(session.messages) || session.messages.length === 0) {
+      chatHistory = [];
+      if (welcomeContainer) welcomeContainer.style.display = "flex";
+      return;
+    }
+    chatHistory = session.messages.map((m) => ({ ...m }));
+    if (session.mode === "chat" || session.mode === "discuss") {
+      setOverlayMode(session.mode);
+    }
+    for (const msg of chatHistory) {
+      appendMessage(msg.role === "model" ? "assistant" : "user", msg.text, msg.attachments || [], {
+        mode: msg.mode || overlayMode,
+        skipScroll: true
+      });
+    }
+    chatScroll.scrollTop = chatScroll.scrollHeight;
   }
+
+  const sessionCtrl = window.GTyipeSessionHistoryUI?.createController?.({
+    historyList,
+    getDocMeta: () => ({
+      docKey: window.GTyipeChatHistory?.extractDocKey?.(window.location.href) || "doc:global",
+      docTitle: getDocTitle()
+    }),
+    onHydrate: (session) => {
+      if (chatHistory.length === 0 && session?.messages?.length) {
+        hydrateSession(session);
+        statusText.textContent = "Riwayat obrolan dipulihkan.";
+      }
+    },
+    onSelectSession: (session) => {
+      hydrateSession(session);
+      statusText.textContent = "Sesi riwayat dibuka.";
+    },
+    onSessionDeleted: (_deletedId, wasActive, nextActive) => {
+      if (wasActive) {
+        hydrateSession(nextActive);
+        statusText.textContent = nextActive ? "Beralih ke sesi tersimpan." : "Sesi dihapus.";
+      }
+    }
+  });
 
   // ==========================================================================
   // Prompt Execution: Send to Gemini Backend
@@ -1134,10 +1169,11 @@
     const isFromEdit = options?.fromEdit === true;
     if (!rawText && sentAttachments.length === 0) return;
 
+    const activeMode = options?.forceMode || overlayMode;
     const text = rawText || "Tolong analisis dan jelaskan isi lampiran berikut.";
     appendMessage("user", text, sentAttachments);
-    chatHistory.push({ role: "user", text, attachments: sentAttachments });
-    addHistoryItem(text);
+    chatHistory.push({ role: "user", text, attachments: sentAttachments, mode: activeMode, createdAt: Date.now() });
+    sessionCtrl?.persistMessages(chatHistory, activeMode);
 
     if (!isFromEdit) {
       textareaInput.value = "";
@@ -1151,7 +1187,6 @@
     statusText.textContent = "Gemini sedang menganalisis dokumen & menyusun jawaban...";
 
     const collector = window.GTyipeFullTextCollector;
-    const activeMode = options?.forceMode || overlayMode;
     const selected = getSelectedDocText();
     const hasUnrendered = Boolean(collector?.hasUnrenderedCanvasPages?.(document));
     const shouldSweep = Boolean(
@@ -1193,10 +1228,14 @@
         return;
       }
 
+      const apiHistory = window.GTyipeChatHistory?.buildApiHistory
+        ? window.GTyipeChatHistory.buildApiHistory(chatHistory.slice(0, -1))
+        : chatHistory.slice(0, -1);
+
       chrome.runtime.sendMessage({
         type: "ASK_GEMINI",
         prompt: promptToSend,
-        history: chatHistory.slice(0, -1),
+        history: apiHistory,
         mode: activeMode,
         model: modelSelect?.value || "gemini-3.8-flash",
         selectedContext: selected,
@@ -1206,15 +1245,20 @@
       }, (res) => {
         sendBtn.disabled = false;
         if (chrome.runtime.lastError || !res?.success) {
-          chatHistory.pop();
           const rawErr = chrome.runtime.lastError?.message || res?.error || "Gagal memproses";
+          const lastIdx = chatHistory.length - 1;
+          if (lastIdx >= 0 && chatHistory[lastIdx].role === "user") {
+            chatHistory[lastIdx] = { ...chatHistory[lastIdx], failed: true, error: rawErr };
+            sessionCtrl?.persistMessages(chatHistory, activeMode);
+          }
           statusText.textContent = `Error: ${rawErr}`;
           return;
         }
 
         const reply = res.text;
-        chatHistory.push({ role: "model", text: reply });
+        chatHistory.push({ role: "model", text: reply, mode: activeMode, createdAt: Date.now() });
         appendMessage("assistant", reply, [], { mode: activeMode });
+        sessionCtrl?.persistMessages(chatHistory, activeMode);
 
         if (activeMode === "chat") {
           statusText.textContent = "Mode Diskusi: jawaban siap. Lanjutkan tanya jawab atau pindah ke 'Tulis & Format'.";
@@ -1271,6 +1315,7 @@
     renderPendingOverlayAttachments();
     messagesList.innerHTML = "";
     if (welcomeContainer) welcomeContainer.style.display = "flex";
+    sessionCtrl?.startNewChat();
     statusText.textContent = "Sesi baru dimulai. Siap menerima prompt.";
     textareaInput.value = "";
     textareaInput.focus();
@@ -1283,8 +1328,7 @@
     pendingAttachments = [];
     renderPendingOverlayAttachments();
     messagesList.innerHTML = "";
-    historyList.innerHTML = "";
-    recentPrompts = [];
+    sessionCtrl?.clearAllSessions();
     if (welcomeContainer) welcomeContainer.style.display = "flex";
     statusText.textContent = "Seluruh riwayat chat telah dibersihkan.";
   };
@@ -1350,10 +1394,17 @@
           modelSelect.value = m;
         }
       }
+      if (area === "local" && changes.gtype_chat_sessions_v1?.newValue) {
+        sessionCtrl?.syncFromStorage(
+          changes.gtype_chat_sessions_v1.newValue,
+          changes.gtype_active_session_by_doc_v1?.newValue
+        );
+      }
     });
   }
 
-  // Initial Profiling on Load
+  // Initial Profiling & Session Hydration on Load
+  sessionCtrl?.loadState();
   setTimeout(() => {
     syncActiveModelSelect();
     updateHeaderDocInfo();
