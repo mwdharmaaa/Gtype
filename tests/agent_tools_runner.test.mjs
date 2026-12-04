@@ -203,3 +203,103 @@ test("AIClient delegates to AgentToolsRunner when google_search grounding hits H
     globalThis.fetch = origFetch;
   }
 });
+
+test("AgentToolsRunner falls back across Gemini models on HTTP 429 and enforces initial search_web toolConfig", async () => {
+  const origFetch = globalThis.fetch;
+  const seenModels = [];
+  const step0Bodies = [];
+  let hydrogenTurn = 0;
+
+  globalThis.fetch = async (url, init) => {
+    if (url.includes("generativelanguage.googleapis.com")) {
+      const modelMatch = url.match(/models\/([^:?]+):generateContent/);
+      const modelName = modelMatch ? modelMatch[1] : "";
+      seenModels.push(modelName);
+      const body = JSON.parse(init.body);
+
+      if (modelName === "gemini-3.8-flash") {
+        return {
+          ok: false,
+          status: 429,
+          statusText: "Too Many Requests",
+          json: async () => ({ error: { message: "You exceeded your current quota." } })
+        };
+      }
+
+      if (modelName === "gemini-4-hydrogen") {
+        hydrogenTurn += 1;
+        if (hydrogenTurn === 1) {
+          step0Bodies.push(body);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              candidates: [
+                {
+                  content: {
+                    role: "model",
+                    parts: [{ functionCall: { name: "search_web", args: { query: "pembuatan yoghurt Lactobacillus bulgaricus", focus: "books" } } }]
+                  }
+                }
+              ]
+            })
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  role: "model",
+                  parts: [{ text: "Berikut daftar pustaka yoghurt: Fardiaz (1992) dan Zubaidah (2018)." }]
+                }
+              }
+            ]
+          })
+        };
+      }
+    }
+
+    if (url.includes("googleapis.com/books")) {
+      return {
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              volumeInfo: {
+                title: "Ilmu Pengetahuan Alam SMP Kelas IX",
+                authors: ["Siti Zubaidah"],
+                publishedDate: "2018",
+                publisher: "Kemendikbud",
+                infoLink: "https://buku.kemdikbud.go.id/ipa9"
+              }
+            }
+          ]
+        })
+      };
+    }
+
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  try {
+    const res = await AgentToolsRunner.runGeminiToolLoop({
+      apiKey: "g-key",
+      model: "gemini-3.8-flash",
+      contents: [{ role: "user", parts: [{ text: "BAB I PENDAHULUAN\n...\n3.3 Kesimpulan yoghurt\ncariin daftar pustaka yang sesuai" }] }],
+      systemDirective: "Bantu cari daftar pustaka.",
+      temperature: 0.3
+    });
+
+    assert.ok(seenModels.includes("gemini-3.8-flash"));
+    assert.ok(seenModels.includes("gemini-4-hydrogen"));
+    assert.equal(step0Bodies[0].toolConfig?.functionCallingConfig?.mode, "ANY");
+    assert.deepEqual(step0Bodies[0].toolConfig?.functionCallingConfig?.allowedFunctionNames, ["search_web"]);
+    assert.ok(res.text.includes("Fardiaz"));
+    assert.equal(res.grounding.sources[0].uri, "https://buku.kemdikbud.go.id/ipa9");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

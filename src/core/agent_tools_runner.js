@@ -95,11 +95,82 @@ function extractPartsText(parts = []) {
   return picked.join("").trim();
 }
 
+const GEMINI_FALLBACK_POOL = [
+  "gemini-3.8-flash",
+  "gemini-4-hydrogen",
+  "gemini-3.6-flash",
+  "gemini-3.8-pro",
+  "gemini-4-carbon",
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash"
+];
+
+async function discoverLiveGeminiModels(apiKey) {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({}));
+    const blockedRe = /(?:embedding|imagen|veo|tts|audio|live|aqa)/i;
+    const out = [];
+    for (const m of data.models || []) {
+      const id = String(m?.name || "").replace(/^models\//, "");
+      const methods = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+      if (!id || !id.toLowerCase().startsWith("gemini-") || blockedRe.test(id)) continue;
+      if (methods.length > 0 && !methods.includes("generateContent")) continue;
+      out.push(id);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function postGeminiStep(apiKey, modelName, payload) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+  const reqPayload = { ...payload };
+  let res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(reqPayload)
+  });
+
+  if (!res.ok && res.status === 400 && (reqPayload.systemInstruction || reqPayload.toolConfig)) {
+    const errData = await res.json().catch(() => ({}));
+    const lower = String(errData.error?.message || "").toLowerCase();
+    let stripped = false;
+    if (reqPayload.systemInstruction && lower.includes("systeminstruction")) {
+      delete reqPayload.systemInstruction;
+      stripped = true;
+    }
+    if (reqPayload.toolConfig && (lower.includes("toolconfig") || lower.includes("tool_config") || lower.includes("function_calling_config"))) {
+      delete reqPayload.toolConfig;
+      stripped = true;
+    }
+    if (stripped) {
+      res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reqPayload)
+      });
+    } else {
+      return { ok: false, status: res.status, message: errData.error?.message || res.statusText };
+    }
+  }
+
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    return { ok: false, status: res.status, message: errData.error?.message || res.statusText };
+  }
+  return { ok: true, data: await res.json() };
+}
+
 export const AgentToolsRunner = {
   async runGeminiToolLoop({ apiKey, model = "gemini-3.8-flash", contents = [], systemDirective = "", temperature = 0.35, maxSteps = 4 }) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
     const loopContents = Array.isArray(contents) ? contents.map((c) => ({ ...c })) : [];
     const tracker = { queries: [], sources: [], seenUris: new Set() };
+    const staticModels = [model, ...GEMINI_FALLBACK_POOL.filter((m) => m !== model)];
+    let activeModel = null;
 
     for (let step = 0; step <= maxSteps; step++) {
       const payload = {
@@ -109,28 +180,53 @@ export const AgentToolsRunner = {
       if (step < maxSteps) {
         payload.tools = [{ functionDeclarations: AGENT_FUNCTION_DECLARATIONS }];
       }
+      if (step === 0) {
+        payload.toolConfig = {
+          functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["search_web"] }
+        };
+      }
       if (systemDirective) {
         payload.systemInstruction = { parts: [{ text: systemDirective }] };
       }
 
-      let res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok && res.status === 400 && payload.systemInstruction) {
-        const errData = await res.json().catch(() => ({}));
-        if (String(errData.error?.message || "").toLowerCase().includes("systeminstruction")) {
-          delete payload.systemInstruction;
-          res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      let outcome = null;
+      if (activeModel) {
+        outcome = await postGeminiStep(apiKey, activeModel, payload);
+      } else {
+        const tried = new Set();
+        for (const candidate of staticModels) {
+          tried.add(candidate);
+          const attempt = await postGeminiStep(apiKey, candidate, payload);
+          if (attempt.ok) {
+            activeModel = candidate;
+            outcome = attempt;
+            break;
+          }
+          outcome = { ...attempt, failedModel: candidate };
+          if (attempt.status === 401 || attempt.status === 403) break;
+        }
+        if (!outcome?.ok && outcome?.status !== 401 && outcome?.status !== 403) {
+          const liveModels = await discoverLiveGeminiModels(apiKey);
+          for (const live of liveModels) {
+            if (tried.has(live)) continue;
+            tried.add(live);
+            const attempt = await postGeminiStep(apiKey, live, payload);
+            if (attempt.ok) {
+              activeModel = live;
+              outcome = attempt;
+              break;
+            }
+            outcome = { ...attempt, failedModel: live };
+          }
         }
       }
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(`Gemini API Error (${model}, HTTP ${res.status}): ${errData.error?.message || res.statusText}`);
+
+      if (!outcome?.ok) {
+        const failedName = activeModel || outcome?.failedModel || model;
+        throw new Error(`Gemini API Error (${failedName}, HTTP ${outcome?.status || 500}): ${outcome?.message || "Tool loop failed"}`);
       }
 
-      const data = await res.json();
+      const data = outcome.data;
       const candidateContent = data?.candidates?.[0]?.content;
       const parts = Array.isArray(candidateContent?.parts) ? candidateContent.parts : [];
       const fnCalls = parts.filter((p) => p?.functionCall?.name).map((p) => p.functionCall);
