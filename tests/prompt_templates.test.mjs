@@ -61,4 +61,23 @@ test("PromptTemplates directives expose live format engineering and anti-slop pr
   assert.ok(chatDirective.includes("Tamime (2007)"));
   assert.ok(chatDirective.includes("DILARANG KERAS mengeluarkan blok <<<DRAF_DOKUMEN>>>"));
   assert.equal(chatDirective.includes("Sugiyono"), false, "Chat mode must not inject unrelated sample bibliography names");
+
+  const collabDirective = PromptTemplates.getSystemDirective("collaborator", {
+    docTitle: "Artikel Populer AI",
+    fontFamily: "Arial",
+    fontSize: "11pt"
+  });
+  assert.ok(collabDirective.includes("MODE PENULIS PRO"));
+  assert.ok(collabDirective.includes("asisten penulis dan kolaborator ahli yang cerdas, analitis, dan adaptif"));
+  assert.ok(collabDirective.includes("FASE 1"));
+  assert.ok(collabDirective.includes("FASE 2"));
+  assert.ok(collabDirective.includes("DILARANG KERAS langsung mengeluarkan blok <<<DRAF_DOKUMEN>>>"));
+
+  const reviewerDirective = PromptTemplates.getSystemDirective("reviewer", {
+    docTitle: "Karya Tulis Ilmiah",
+    fullText: "BAB I PENDAHULUAN\nLatar belakang."
+  });
+  assert.ok(reviewerDirective.includes("MODE REVIEWER"));
+  assert.ok(reviewerDirective.includes("Sinkronisasi Lintas Bagian"));
+  assert.ok(reviewerDirective.includes("DILARANG langsung menimpa dokumen"));
 });

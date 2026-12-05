@@ -388,6 +388,10 @@ export const AIClient = {
     }
     if (mode === "chat") {
       contextPrefix += "[Mode Diskusi Tanya Jawab Murni: Jawab pertanyaan pengguna secara faktual dan akurat berdasarkan ISI DOKUMEN AKTIF serta hasil pencarian web (google_search / search_web / fetch_webpage) bila diperlukan; JANGAN membuat blok <<<DRAF_DOKUMEN>>> atau daftar pustaka palsu.]\n\n";
+    } else if (mode === "collaborator") {
+      contextPrefix += "[Mode Penulis Pro (Kolaborator Ahli): Analisis maksud tersembunyi, koreksi logika, diskusikan kerangka/sudut pandang dan ajukan klarifikasi terlebih dahulu sebelum mengeluarkan <<<DRAF_DOKUMEN>>>, kecuali pengguna sudah menyepakati kerangka atau tegas meminta langsung mengetik draf.]\n\n";
+    } else if (mode === "reviewer") {
+      contextPrefix += "[Mode Reviewer (Audit Kritis Naskah): Audit celah logika, konsistensi antar-bagian, PUEBI, dan frasa klise AI secara tajam tanpa mengeluarkan <<<DRAF_DOKUMEN>>> kecuali pengguna eksplisit meminta menulis ulang revisi.]\n\n";
     }
     if (Array.isArray(attachments) && attachments.length > 0) {
       const names = attachments.map((a) => `${a.name} (${a.mimeType})`).join(", ");
