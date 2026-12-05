@@ -1,18 +1,18 @@
 /**
- * Docs Paper Copilot - Google Apps Script Companion
+ * mana.ai - Google Apps Script Companion
  * Direct document manipulation engine using native DocumentApp.
  */
 
 function onOpen() {
   DocumentApp.getUi()
-    .createMenu("Paper Copilot")
+    .createMenu("mana.ai")
     .addItem("Buka Asisten AI", "showSidebar")
     .addToUi();
 }
 
 function showSidebar() {
   var html = HtmlService.createHtmlOutputFromFile("Sidebar")
-    .setTitle("Docs Paper Copilot")
+    .setTitle("mana.ai")
     .setWidth(320);
   DocumentApp.getUi().showSidebar(html);
 }

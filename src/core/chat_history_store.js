@@ -1,5 +1,5 @@
 /**
- * Docs Paper Copilot - Persistent Chat History Store
+ * mana.ai - Persistent Chat History Store
  * Stores multi-turn sessions in chrome.storage.local (survives refreshes & extension updates)
  * with serialized writes, schema migration, and quota-safe attachment degradation.
  */

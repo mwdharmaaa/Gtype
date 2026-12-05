@@ -2,7 +2,7 @@
 $ErrorActionPreference = "Stop"
 
 Write-Host "=========================================================="
-Write-Host "[*] Docs Paper Copilot - PowerShell Runner"
+Write-Host "[*] mana.ai - PowerShell Runner"
 Write-Host "=========================================================="
 
 $extPath = $PSScriptRoot
@@ -17,7 +17,7 @@ if (-not (Test-Path $chromeBin)) {
     exit 1
 }
 
-$devProfile = Join-Path $env:TEMP "chrome-docs-copilot-dev"
+$devProfile = Join-Path $env:TEMP "chrome-mana-ai-dev"
 if (-not (Test-Path $devProfile)) {
     New-Item -ItemType Directory -Force -Path $devProfile | Out-Null
 }
@@ -29,4 +29,4 @@ $chromeArgs = @(
     "https://docs.google.com/document/u/0/"
 )
 Start-Process -FilePath $chromeBin -ArgumentList $chromeArgs
-Write-Host "[OK] Chrome dispatched successfully with active Docs Paper Copilot extension."
+Write-Host "[OK] Chrome dispatched successfully with active mana.ai extension."

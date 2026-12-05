@@ -1,11 +1,11 @@
-# GTyipe - Ask Gemini & Autonomous Auto-Type for Google Docs
+# mana.ai - Multi-Provider AI Collaborator & Auto-Type for Google Docs
 
-Chrome Manifest V3 extension (`"name": "GTyipe"`, `"version": "2.0.0"`, `default_title: "GTyipe for Google Docs"`) paired with a Google Apps Script companion (`apps-script/`), combining conversational drafting (`chat`, `discuss`, `write`), autonomous Kix editor typing/formatting, multimodal `.docx`/PDF/image attachment ingestion, and local stylometric AI detection.
+Chrome Manifest V3 extension (`"name": "mana.ai"`, `"version": "2.0.0"`, `default_title: "mana.ai for Google Docs"`) paired with a Google Apps Script companion (`apps-script/`), combining multi-provider AI routing (Google Gemini, OpenAI, Anthropic Claude, OpenRouter, OpenCode Zen, and Custom OpenAI-Compatible), five specialized modes (`chat`, `collaborator`, `discuss`, `write`, `reviewer`), reusable Prompt Templates, autonomous Kix editor typing/formatting, multimodal `.docx`/PDF/image attachment ingestion, and local stylometric AI detection.
 
 ## Key Features
 
-- **Three Side Panel Modes (`src/sidepanel/sidepanel.html`)**: `chat` (Mode Diskusi), `discuss` (Asisten Draf), and `write` (Tulis Langsung) backed by multi-turn `conversationHistory` and inline prompt editing (`src/shared/chat_edit_utils.js`).
-- **In-Page "Help Me Write" Pill (`Alt+G`)**: Floating overlay inside Google Docs (`src/content/in_page_agent.js`) for cursor-level drafting, selection refinement, and live format execution.
+- **Five Assistant Modes (`src/sidepanel/sidepanel.html` & `src/content/in_page_agent.js`)**: `chat` (Diskusi), `collaborator` (Penulis Pro - discusses outline, angle, and logic critique before drafting), `discuss` (Tulis & Format), `write` (Tulis Langsung), and `reviewer` (Reviewer - critical logic & cross-chapter audit), backed by multi-turn `conversationHistory` and inline prompt editing (`src/shared/chat_edit_utils.js`).
+- **In-Page "ask mana" Dock & Wide Overlay (`Alt+G`)**: Bottom-right `"ask mana"` dock inside Google Docs (`src/content/in_page_agent.js`) with inline provider/API key settings modal (`provider_settings_modal.js`) and one-click Prompt Template picker (`template_picker_ui.js`, `src/shared/prompt_template_library.js`).
 - **Autonomous Typing (`TYPING_PROTOCOL.md`)**: Injects whole drafts in a single pass with automatic `Ctrl+Enter` page breaks before every new chapter (`BAB`), plus *Ketik Otomatis*, *Insert Langsung*, and clipboard sync.
 - **Live AI Format & Autonomous UI Engineering (`DocsFormatter` + `DocsUiDriver`)**: Emits structured `<<<FORMAT_AKSI>>>` plans and drives Google Docs menus, omnibox Menu Search (`Alt+/`), and MAIN-world scripting (`world: "MAIN"`) for margins, typography, page/section breaks, Find & Replace, native tables/TOC, header/footer text, native Roman/Arabic page numbering, and academic presets (`skripsi`, `apa_7`, `laporan_formal`, `makalah`).
 - **Multimodal Attachments & Client-Side `.docx` Extraction (`src/shared/attachment_utils.js`)**: Drag-and-drop, clipboard paste, and file picker uploads (up to 5 files, 12 MB/file, 16 MB inline cap) supporting PNG/JPG/WebP/GIF images, PDFs, text/code files, and native browser `.docx` extraction.
@@ -28,15 +28,15 @@ Chrome Manifest V3 extension (`"name": "GTyipe"`, `"version": "2.0.0"`, `default
   - `chrome.sidePanel.setPanelBehavior` / `chrome.sidePanel.open` & `chrome.action.onClicked`: Opens the side panel on toolbar click.
   - `chrome.scripting.executeScript({ world: "MAIN" })` (`src/core/ui_agent_service.js`): Executes `mainWorldDomRunner` inside the Google Docs page JS context to drive `#docs-omnibox-toolbar` (`Alt+/`) and click Closure/GM3 Wiz controls.
   - `chrome.tabs.query` / `chrome.tabs.sendMessage` & `chrome.runtime` (`onInstalled`, `onMessage`, `sendMessage`): Routes `GET_DOC_INFO`, `GET_SELECTED_TEXT`, `GET_PAGE_PROFILE`, `GET_DOC_HEALTH`, `CALIBRATE_TYPOGRAPHY`, `APPLY_FORMAT_ACTIONS`, `AUTO_FIX_PUEBI`, `RUN_AUTONOMOUS_UI_GOAL`, `AUTO_TYPE_REVISION`, `MOVE_CURSOR_TO`, `APPLY_REVISION`, `LIST_GEMINI_MODELS`, `EXECUTE_AGENT_PROMPT`, `ASK_GEMINI`, and `REFINE_TEXT`.
-  - `chrome.storage.local` & `chrome.storage.onChanged` (`src/core/storage_service.js`): Stores `provider`, `apiKey`, `model`, `academicStyle`, `temperature`, `autoCopyOnGenerate`, and `speed` (with `localStorage` fallback `docs_copilot_settings`).
+  - `chrome.storage.local` & `chrome.storage.onChanged` (`src/core/storage_service.js`): Stores `provider`, per-provider `apiKeys`, `customBaseUrl`, `customModel`, `opencodeBaseUrl`, `model`, `academicStyle`, `temperature`, `autoCopyOnGenerate`, and `speed` (with `localStorage` fallback `mana_ai_settings` and legacy `docs_copilot_settings` migration).
 
 ### 3. Google Docs Kix Automation and Client Binary Web APIs
 - **Kix Editor Input Pipeline (`src/content/typer/*`, `format/*`, `ui/*`)**: Targets `iframe.docs-texteventtarget-iframe` and dispatches synthetic `KeyboardEvent`, `PointerEvent`, `MouseEvent`, `InputEvent` (`beforeinput`/`input`), `ClipboardEvent("paste")` with `DataTransfer`, `document.execCommand("insertText")`, `navigator.clipboard.writeText`, state-guarded `#fontSizeInputElement` updates, and `MutationObserver` spellcheck popup suppression (`docsSpellWizCheckupSurface`).
 - **Native `.docx` Decompression (`src/shared/attachment_utils.js`)**: Parses ZIP End-of-Central-Directory / Central Directory headers using `DataView` and `Uint8Array`, decompresses `word/document.xml` in-browser via `DecompressionStream("deflate-raw")`, `Blob.stream()`, and `Response.text()`, and decodes UTF-8 XML text via `TextDecoder` without external ZIP libraries.
 
 ### 4. AI Providers and Custom Response Protocols
-- **Google Gemini REST API v1beta (`src/core/ai_client.js`)**: Queries `GET /v1beta/models` for live model discovery and calls `POST /v1beta/models/<model>:generateContent` (`AbortController` 75s timeout, `maxOutputTokens: 32768`, `inlineData` multimodal payloads). Configured default is `gemini-3.8-flash` alongside `gemini-3.8-pro`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-3.6-flash`, automatic legacy upgrades (`normalizeGeminiModel()`), and fallback pool (`gemini-3.5-flash-lite`, `gemini-3.5-flash`).
-- **OpenAI Chat Completions (`src/core/ai_client.js`)**: Backend/storage support for `POST https://api.openai.com/v1/chat/completions` (`Bearer` auth, default `gpt-4o`, `max_tokens: 8192`, `provider: "openai"` in `storage_service.js`; not surfaced in the `sidepanel.html` dropdown).
+- **Google Gemini REST API v1beta (`src/core/ai_client.js`)**: Queries `GET /v1beta/models` for live model discovery and calls `POST /v1beta/models/<model>:generateContent` (`AbortController` 75s timeout, `maxOutputTokens: 32768`, `inlineData` multimodal payloads, `encodeURIComponent` key sanitization, and fast `400` invalid-key rejection).
+- **Multi-Provider Support (`src/core/provider_registry.js`, `src/core/provider_adapters.js`)**: Full UI & backend support with separate stored API keys for OpenAI (`api.openai.com/v1`), Anthropic Claude (`api.anthropic.com/v1/messages`), OpenRouter (`openrouter.ai/api/v1`), OpenCode Zen (`opencode.ai/zen/v1`), and Custom OpenAI-Compatible endpoints.
 - **Structured Delimiters (`src/shared/response_parser.js`, `format_protocol.js`)**: Parses `<<<FORMAT_AKSI>>>`, `<<<KLARIFIKASI>>>`, `<<<DRAF_DOKUMEN>>>`, `[JUDUL_DOKUMEN]`, and `[JUDUL_1..3]`.
 
 ### 5. Testing and Containerized Verification
@@ -46,8 +46,8 @@ Chrome Manifest V3 extension (`"name": "GTyipe"`, `"version": "2.0.0"`, `default
 ## Project Structure
 
 ```text
-docs-paper-copilot/
-├── manifest.json                   # MV3 config ("GTyipe" v2.0.0)
+mana.ai/
+├── manifest.json                   # MV3 config ("mana.ai" v2.0.0)
 ├── background.js                   # ES Module service worker router
 ├── README.md
 ├── TYPING_PROTOCOL.md              # Instant Whole Draft & BAB page-break spec

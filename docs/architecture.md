@@ -1,6 +1,6 @@
-# GTyipe System Architecture
+# mana.ai System Architecture
 
-GTyipe (Docs Paper Copilot) is a Chrome Manifest V3 extension designed for autonomous academic drafting, structured formatting, and live Google Docs Canvas UI orchestration.
+mana.ai is a Chrome Manifest V3 extension designed for multi-provider AI co-writing, autonomous academic drafting, structured formatting, and live Google Docs Canvas UI orchestration.
 
 ## Layer Overview
 

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 echo "=========================================================="
-echo "[*] Validating Docs Paper Copilot Integrity..."
+echo "[*] Validating mana.ai Integrity..."
 echo "=========================================================="
 
 test -f manifest.json || { echo "[x] Missing manifest.json"; exit 1; }
@@ -20,6 +20,7 @@ test -f src/shared/attachment_utils.js || { echo "[x] Missing attachment_utils.j
 test -f src/shared/chat_edit_utils.js || { echo "[x] Missing chat_edit_utils.js"; exit 1; }
 test -f src/shared/chat_history_utils.js || { echo "[x] Missing chat_history_utils.js"; exit 1; }
 test -f src/shared/response_parser.js || { echo "[x] Missing response_parser.js"; exit 1; }
+test -f src/shared/prompt_template_library.js || { echo "[x] Missing prompt_template_library.js"; exit 1; }
 test -f src/content/ui/docs_ui_scanner.js || { echo "[x] Missing docs_ui_scanner.js"; exit 1; }
 test -f src/content/ui/docs_ui_driver.js || { echo "[x] Missing docs_ui_driver.js"; exit 1; }
 test -f src/content/typer/editor_bridge.js || { echo "[x] Missing editor_bridge.js"; exit 1; }
@@ -43,10 +44,15 @@ test -f src/content/learner/full_text_collector.js || { echo "[x] Missing full_t
 test -f src/content/page_learner.js || { echo "[x] Missing page_learner.js"; exit 1; }
 test -f src/content/in_page_agent.css || { echo "[x] Missing in_page_agent.css"; exit 1; }
 test -f src/content/agent/session_history_ui.js || { echo "[x] Missing session_history_ui.js"; exit 1; }
+test -f src/content/agent/template_picker_ui.js || { echo "[x] Missing template_picker_ui.js"; exit 1; }
+test -f src/content/agent/provider_settings_modal.js || { echo "[x] Missing provider_settings_modal.js"; exit 1; }
 test -f src/content/in_page_agent.js || { echo "[x] Missing in_page_agent.js"; exit 1; }
 test -f src/content/docs_observer.js || { echo "[x] Missing docs_observer.js"; exit 1; }
 test -f src/content/docs_bridge.js || { echo "[x] Missing docs_bridge.js"; exit 1; }
 test -f src/core/storage_service.js || { echo "[x] Missing storage_service.js"; exit 1; }
+test -f src/core/provider_registry.js || { echo "[x] Missing provider_registry.js"; exit 1; }
+test -f src/core/provider_adapters.js || { echo "[x] Missing provider_adapters.js"; exit 1; }
+test -f src/core/collaborator_directives.js || { echo "[x] Missing collaborator_directives.js"; exit 1; }
 test -f src/core/chat_history_store.js || { echo "[x] Missing chat_history_store.js"; exit 1; }
 test -f src/core/ui_agent_service.js || { echo "[x] Missing ui_agent_service.js"; exit 1; }
 test -f src/core/format_prompt_directives.js || { echo "[x] Missing format_prompt_directives.js"; exit 1; }

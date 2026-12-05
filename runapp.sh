@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEV_PROFILE="${TEMP:-/tmp}/chrome-docs-copilot-dev"
+DEV_PROFILE="${TEMP:-/tmp}/chrome-mana-ai-dev"
 
 CHROME_BIN=""
 if command -v google-chrome &>/dev/null; then
@@ -24,7 +24,7 @@ fi
 
 mkdir -p "$DEV_PROFILE"
 echo "=========================================================="
-echo "[*] Launching Chrome with Docs Paper Copilot: $SCRIPT_DIR"
+echo "[*] Launching Chrome with mana.ai: $SCRIPT_DIR"
 echo "=========================================================="
 "$CHROME_BIN" --load-extension="$SCRIPT_DIR" --user-data-dir="$DEV_PROFILE" "https://docs.google.com/document/u/0/" &
 echo "[OK] Chrome dispatched successfully."
