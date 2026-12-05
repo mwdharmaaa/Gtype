@@ -26,6 +26,7 @@ const DEFAULT_SETTINGS = {
   apiKeys: emptyApiKeys(),
   customBaseUrl: "",
   customModel: "",
+  opencodeGoBaseUrl: "https://opencode.ai/zen/go/v1",
   opencodeBaseUrl: "https://opencode.ai/zen/v1",
   model: "gemini-3.8-flash",
   academicStyle: "formal-id",
@@ -33,6 +34,13 @@ const DEFAULT_SETTINGS = {
   autoCopyOnGenerate: true,
   speed: "0"
 };
+
+function resolveEffectiveApiKey(apiKeys, provider) {
+  if (apiKeys[provider]) return apiKeys[provider];
+  if (provider === "opencode-go") return apiKeys.opencode || "";
+  if (provider === "opencode") return apiKeys["opencode-go"] || "";
+  return "";
+}
 
 function normalizeModel(model, provider = "gemini") {
   if (!model) return getDefaultModelForProvider(provider);
@@ -63,6 +71,7 @@ function mergeNormalizedSettings(raw = {}) {
 
   const customBaseUrl = String(raw.customBaseUrl || "").trim();
   const customModel = String(raw.customModel || "").trim();
+  const opencodeGoBaseUrl = String(raw.opencodeGoBaseUrl || DEFAULT_SETTINGS.opencodeGoBaseUrl).trim() || DEFAULT_SETTINGS.opencodeGoBaseUrl;
   const opencodeBaseUrl = String(raw.opencodeBaseUrl || DEFAULT_SETTINGS.opencodeBaseUrl).trim() || DEFAULT_SETTINGS.opencodeBaseUrl;
   const model = normalizeModel(raw.model, provider);
   const rawTemp = Number(raw.temperature);
@@ -75,9 +84,10 @@ function mergeNormalizedSettings(raw = {}) {
     ...raw,
     provider,
     apiKeys,
-    apiKey: apiKeys[provider] || "",
+    apiKey: resolveEffectiveApiKey(apiKeys, provider),
     customBaseUrl,
     customModel,
+    opencodeGoBaseUrl,
     opencodeBaseUrl,
     model,
     temperature
@@ -107,6 +117,9 @@ function buildSettingsPatch(current, patch = {}) {
   const nextCustomModel = patch.customModel !== undefined
     ? String(patch.customModel || "").trim()
     : (current.customModel || "");
+  const nextOpencodeGoBaseUrl = patch.opencodeGoBaseUrl !== undefined
+    ? (String(patch.opencodeGoBaseUrl || "").trim() || DEFAULT_SETTINGS.opencodeGoBaseUrl)
+    : (current.opencodeGoBaseUrl || DEFAULT_SETTINGS.opencodeGoBaseUrl);
   const nextOpencodeBaseUrl = patch.opencodeBaseUrl !== undefined
     ? (String(patch.opencodeBaseUrl || "").trim() || DEFAULT_SETTINGS.opencodeBaseUrl)
     : (current.opencodeBaseUrl || DEFAULT_SETTINGS.opencodeBaseUrl);
@@ -114,9 +127,10 @@ function buildSettingsPatch(current, patch = {}) {
   const next = { ...patch };
   next.provider = targetProvider;
   next.apiKeys = nextApiKeys;
-  next.apiKey = nextApiKeys[targetProvider] || "";
+  next.apiKey = resolveEffectiveApiKey(nextApiKeys, targetProvider);
   next.customBaseUrl = nextCustomBaseUrl;
   next.customModel = nextCustomModel;
+  next.opencodeGoBaseUrl = nextOpencodeGoBaseUrl;
   next.opencodeBaseUrl = nextOpencodeBaseUrl;
 
   if (next.model !== undefined) {

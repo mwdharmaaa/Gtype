@@ -11,8 +11,25 @@ import {
   sanitizeApiKey,
   getDefaultModelForProvider
 } from "./provider_registry.js";
-import { ProviderAdapters, resolveProviderBaseUrl } from "./provider_adapters.js";
+import { ProviderAdapters, resolveProviderBaseUrl, buildProviderHeaders } from "./provider_adapters.js";
 import "../shared/attachment_utils.js";
+
+function resolveSettingApiKey(settings, provider) {
+  const fromMap = settings?.apiKeys?.[provider];
+  if (fromMap) return sanitizeApiKey(fromMap);
+  if (provider === "opencode-go" && settings?.apiKeys?.opencode) return sanitizeApiKey(settings.apiKeys.opencode);
+  if (provider === "opencode" && settings?.apiKeys?.["opencode-go"]) return sanitizeApiKey(settings.apiKeys["opencode-go"]);
+  return sanitizeApiKey(settings?.apiKey ?? "");
+}
+
+function buildOpencodeSessionId(pageProfile) {
+  const titleSlug = String(pageProfile?.docTitle || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 42);
+  return titleSlug ? `mana-ai-${titleSlug}` : "mana-ai-docs-session";
+}
 
 const DEFAULT_TIMEOUT_MS = 75000; // 75 seconds for long-form academic chapters and discussions
 
@@ -309,7 +326,7 @@ export const AIClient = {
     throw new Error(primaryFail?.message || "Gagal menghubungi layanan Gemini API.");
   },
 
-  async executeOpenAI({ provider = "openai", apiKey, baseUrl, model, prompt, messages, systemDirective, temperature = 0.45 }) {
+  async executeOpenAI({ provider = "openai", apiKey, baseUrl, model, prompt, messages, systemDirective, temperature = 0.45, sessionId = "" }) {
     return ProviderAdapters.executeOpenAICompatible({
       provider,
       apiKey,
@@ -318,7 +335,8 @@ export const AIClient = {
       prompt,
       messages,
       systemDirective,
-      temperature
+      temperature,
+      sessionId
     });
   },
 
@@ -335,7 +353,7 @@ export const AIClient = {
 
   async generate(settings = {}, prompt) {
     const provider = normalizeProviderId(settings.provider);
-    const apiKey = sanitizeApiKey(settings.apiKeys?.[provider] ?? settings.apiKey ?? "");
+    const apiKey = resolveSettingApiKey(settings, provider);
     const temperature = settings.temperature;
     let model = settings.model || getDefaultModelForProvider(provider, settings.customModel);
 
@@ -354,7 +372,8 @@ export const AIClient = {
       baseUrl: resolveProviderBaseUrl(provider, settings),
       model,
       prompt,
-      temperature
+      temperature,
+      sessionId: "mana-ai-docs-session"
     });
   },
 
@@ -366,7 +385,7 @@ export const AIClient = {
 
   async generateChatDetailed(settings = {}, { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] }) {
     const provider = normalizeProviderId(settings.provider);
-    const apiKey = sanitizeApiKey(settings.apiKeys?.[provider] ?? settings.apiKey ?? "");
+    const apiKey = resolveSettingApiKey(settings, provider);
     let model = settings.model || getDefaultModelForProvider(provider, settings.customModel);
     const temperature = settings.temperature;
 
@@ -541,9 +560,12 @@ export const AIClient = {
     }
 
     const baseUrl = resolveProviderBaseUrl(provider, settings);
-    const extraHeaders = provider === "openrouter"
-      ? { "HTTP-Referer": "https://docs.google.com", "X-Title": "mana.ai" }
-      : {};
+    const sessionId = buildOpencodeSessionId(pageProfile);
+    const rawHeaders = buildProviderHeaders(provider, apiKey, { sessionId });
+    const extraHeaders = {};
+    if (rawHeaders["HTTP-Referer"]) extraHeaders["HTTP-Referer"] = rawHeaders["HTTP-Referer"];
+    if (rawHeaders["X-Title"]) extraHeaders["X-Title"] = rawHeaders["X-Title"];
+    if (rawHeaders["x-opencode-session"]) extraHeaders["x-opencode-session"] = rawHeaders["x-opencode-session"];
 
     if (shouldSearch) {
       try {
@@ -582,7 +604,8 @@ export const AIClient = {
       model,
       messages,
       systemDirective,
-      temperature: tempToUse
+      temperature: tempToUse,
+      sessionId
     });
     return { text, grounding: oaiGrounding };
   }

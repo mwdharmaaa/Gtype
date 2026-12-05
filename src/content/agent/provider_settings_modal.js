@@ -10,7 +10,8 @@
     { id: "openai", label: "OpenAI", placeholder: "sk-...", hint: "API Key dari platform.openai.com" },
     { id: "anthropic", label: "Anthropic Claude", placeholder: "sk-ant-...", hint: "API Key dari console.anthropic.com" },
     { id: "openrouter", label: "OpenRouter", placeholder: "sk-or-...", hint: "Satu API Key untuk akses multi-model di openrouter.ai" },
-    { id: "opencode", label: "OpenCode Zen", placeholder: "OpenCode API Key...", hint: "Default: https://opencode.ai/zen/v1 (atau https://opencode.ai/zen/go/v1)" },
+    { id: "opencode-go", label: "OpenCode Go (Langganan)", placeholder: "OpenCode API Key...", hint: "Paket langganan Go: https://opencode.ai/zen/go/v1 (otomatis kirim x-opencode-session)" },
+    { id: "opencode", label: "OpenCode Zen (Balance)", placeholder: "OpenCode API Key...", hint: "Pay-as-you-go balance: https://opencode.ai/zen/v1" },
     { id: "custom", label: "Custom OpenAI-Compatible", placeholder: "API Key endpoint kustom...", hint: "Groq, DeepSeek, Mistral, LM Studio, atau proxy OpenAI-compatible lain" }
   ];
 
@@ -46,7 +47,7 @@
           </div>
           <div id="mana-modal-opencode-wrap" class="mana-field" style="display: none;">
             <label for="mana-modal-opencode-url">OpenCode Base URL</label>
-            <input type="text" id="mana-modal-opencode-url" class="mana-input" placeholder="https://opencode.ai/zen/v1">
+            <input type="text" id="mana-modal-opencode-url" class="mana-input" placeholder="https://opencode.ai/zen/go/v1">
           </div>
           <div id="mana-modal-custom-wrap" style="display: none;">
             <div class="mana-field">
@@ -86,15 +87,32 @@
     const backdrop = modal.querySelector(".mana-settings-backdrop");
 
     let cachedApiKeys = {};
+    let cachedOpencodeGoUrl = "https://opencode.ai/zen/go/v1";
+    let cachedOpencodeZenUrl = "https://opencode.ai/zen/v1";
+
+    function resolveDisplayedKey(pid) {
+      if (cachedApiKeys[pid]) return cachedApiKeys[pid];
+      if (pid === "opencode-go") return cachedApiKeys.opencode || "";
+      if (pid === "opencode") return cachedApiKeys["opencode-go"] || "";
+      return "";
+    }
 
     function renderProviderFields() {
       const pid = providerSel.value || "gemini";
       const meta = PROVIDER_OPTIONS.find((p) => p.id === pid) || PROVIDER_OPTIONS[0];
       providerLbl.textContent = meta.label;
       keyInput.placeholder = meta.placeholder;
-      keyInput.value = cachedApiKeys[pid] || "";
+      keyInput.value = resolveDisplayedKey(pid);
       hintEl.textContent = meta.hint;
-      opencodeWrap.style.display = pid === "opencode" ? "block" : "none";
+      const isOpencode = pid === "opencode-go" || pid === "opencode";
+      opencodeWrap.style.display = isOpencode ? "block" : "none";
+      if (pid === "opencode-go") {
+        opencodeUrlInput.value = cachedOpencodeGoUrl;
+        opencodeUrlInput.placeholder = "https://opencode.ai/zen/go/v1";
+      } else if (pid === "opencode") {
+        opencodeUrlInput.value = cachedOpencodeZenUrl;
+        opencodeUrlInput.placeholder = "https://opencode.ai/zen/v1";
+      }
       customWrap.style.display = pid === "custom" ? "block" : "none";
       statusEl.textContent = "";
     }
@@ -104,6 +122,10 @@
     };
     keyInput.oninput = () => {
       cachedApiKeys[providerSel.value] = keyInput.value;
+    };
+    opencodeUrlInput.oninput = () => {
+      if (providerSel.value === "opencode-go") cachedOpencodeGoUrl = opencodeUrlInput.value;
+      else if (providerSel.value === "opencode") cachedOpencodeZenUrl = opencodeUrlInput.value;
     };
 
     toggleBtn.onclick = () => {
@@ -116,7 +138,7 @@
       const pid = providerSel.value;
       const baseUrl = pid === "custom"
         ? customUrlInput.value.trim()
-        : (pid === "opencode" ? opencodeUrlInput.value.trim() : "");
+        : (pid === "opencode-go" || pid === "opencode" ? opencodeUrlInput.value.trim() : "");
       statusEl.textContent = "Menguji koneksi API Key...";
       chrome.runtime.sendMessage({
         type: "TEST_PROVIDER_KEY",
@@ -142,11 +164,14 @@
     saveBtn.onclick = () => {
       const pid = providerSel.value;
       cachedApiKeys[pid] = keyInput.value;
+      if (pid === "opencode-go") cachedOpencodeGoUrl = opencodeUrlInput.value.trim() || "https://opencode.ai/zen/go/v1";
+      else if (pid === "opencode") cachedOpencodeZenUrl = opencodeUrlInput.value.trim() || "https://opencode.ai/zen/v1";
       const patch = {
         provider: pid,
         apiKeys: { ...cachedApiKeys },
         apiKey: keyInput.value,
-        opencodeBaseUrl: opencodeUrlInput.value.trim() || "https://opencode.ai/zen/v1",
+        opencodeGoBaseUrl: cachedOpencodeGoUrl,
+        opencodeBaseUrl: cachedOpencodeZenUrl,
         customBaseUrl: customUrlInput.value.trim(),
         customModel: customModelInput.value.trim()
       };
@@ -177,7 +202,8 @@
             cachedApiKeys[s.provider] = s.apiKey;
           }
           providerSel.value = s.provider || "gemini";
-          opencodeUrlInput.value = s.opencodeBaseUrl || "https://opencode.ai/zen/v1";
+          cachedOpencodeGoUrl = s.opencodeGoBaseUrl || "https://opencode.ai/zen/go/v1";
+          cachedOpencodeZenUrl = s.opencodeBaseUrl || "https://opencode.ai/zen/v1";
           customUrlInput.value = s.customBaseUrl || "";
           customModelInput.value = s.customModel || "";
           renderProviderFields();

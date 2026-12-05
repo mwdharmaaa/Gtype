@@ -10,6 +10,26 @@ test("ProviderAdapters routes OpenCode Zen, OpenRouter, Anthropic Claude, Custom
     const body = init.body ? JSON.parse(init.body) : null;
     calls.push({ url, method: init.method || "GET", headers: init.headers || {}, body });
 
+    if (url.startsWith("https://opencode.ai/zen/go/v1/chat/completions")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: "OpenCode Go ok" } }] })
+      };
+    }
+    if (url.startsWith("https://opencode.ai/zen/go/v1/models")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [
+            { id: "glm-5.4", name: "GLM-5.4", type: "chat", recommended_api: "chat-completions" },
+            { id: "jev-1.14", name: "Jev 1.14", type: "chat", recommended_api: "systemone" },
+            { id: "text-embedding-3-small", name: "Embedding", type: "embeddings", recommended_api: "embeddings" }
+          ]
+        })
+      };
+    }
     if (url.startsWith("https://opencode.ai/zen/v1/chat/completions")) {
       return {
         ok: true,
@@ -108,6 +128,19 @@ test("ProviderAdapters routes OpenCode Zen, OpenRouter, Anthropic Claude, Custom
     const badTest = await ProviderAdapters.testProviderConnection({ provider: "gemini", apiKey: "bad-key" });
     assert.equal(badTest.ok, false);
     assert.ok(badTest.error.includes("API key not valid"));
+
+    const ocGoRes = await AIClient.generateChat(
+      { provider: "opencode-go", apiKeys: { opencode: "oc-go-key" }, model: "glm-5.4" },
+      { prompt: "Ringkas bab 1", mode: "chat", pageProfile: { docTitle: "KTI Ekonomi 2026" } }
+    );
+    assert.equal(ocGoRes, "OpenCode Go ok");
+    const goCall = calls.find((c) => c.url.includes("/zen/go/v1/chat/completions"));
+    assert.ok(goCall, "Expected request to opencode.ai/zen/go/v1/chat/completions");
+    assert.equal(goCall.headers.Authorization, "Bearer oc-go-key");
+    assert.equal(goCall.headers["x-opencode-session"], "mana-ai-kti-ekonomi-2026");
+
+    const goModels = await ProviderAdapters.listProviderModels({ provider: "opencode-go", apiKey: "" });
+    assert.deepEqual(goModels.map((m) => m.id), ["glm-5.4"]);
 
     const ocModels = await ProviderAdapters.listProviderModels({ provider: "opencode", apiKey: "oc-key-1" });
     assert.equal(ocModels[0].id, "deepseek-v4-pro");

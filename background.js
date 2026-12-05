@@ -150,11 +150,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         const settings = await StorageService.getSettings();
         const pid = normalizeProviderId(message.provider || settings.provider);
-        const key = message.apiKey !== undefined ? message.apiKey : (settings.apiKeys?.[pid] || "");
+        const fallbackKey = pid === "opencode-go"
+          ? (settings.apiKeys?.["opencode-go"] || settings.apiKeys?.opencode || "")
+          : (pid === "opencode" ? (settings.apiKeys?.opencode || settings.apiKeys?.["opencode-go"] || "") : (settings.apiKeys?.[pid] || ""));
+        const key = message.apiKey !== undefined ? message.apiKey : fallbackKey;
+        const baseUrl = message.baseUrl || (
+          pid === "custom"
+            ? settings.customBaseUrl
+            : (pid === "opencode-go" ? settings.opencodeGoBaseUrl : (pid === "opencode" ? settings.opencodeBaseUrl : ""))
+        );
         const models = await ProviderAdapters.listProviderModels({
           provider: pid,
           apiKey: key,
-          baseUrl: message.baseUrl || (pid === "custom" ? settings.customBaseUrl : (pid === "opencode" ? settings.opencodeBaseUrl : ""))
+          baseUrl
         });
         sendResponse({ success: true, provider: pid, models });
       } catch (err) {
@@ -169,11 +177,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         const settings = await StorageService.getSettings();
         const pid = normalizeProviderId(message.provider || settings.provider);
-        const key = message.apiKey !== undefined ? message.apiKey : (settings.apiKeys?.[pid] || "");
+        const fallbackKey = pid === "opencode-go"
+          ? (settings.apiKeys?.["opencode-go"] || settings.apiKeys?.opencode || "")
+          : (pid === "opencode" ? (settings.apiKeys?.opencode || settings.apiKeys?.["opencode-go"] || "") : (settings.apiKeys?.[pid] || ""));
+        const key = message.apiKey !== undefined ? message.apiKey : fallbackKey;
+        const baseUrl = message.baseUrl || (
+          pid === "custom"
+            ? settings.customBaseUrl
+            : (pid === "opencode-go" ? settings.opencodeGoBaseUrl : (pid === "opencode" ? settings.opencodeBaseUrl : ""))
+        );
         const res = await ProviderAdapters.testProviderConnection({
           provider: pid,
           apiKey: key,
-          baseUrl: message.baseUrl || (pid === "custom" ? settings.customBaseUrl : (pid === "opencode" ? settings.opencodeBaseUrl : ""))
+          baseUrl,
+          model: message.model || settings.model
         });
         sendResponse(res);
       } catch (err) {

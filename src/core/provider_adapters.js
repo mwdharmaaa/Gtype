@@ -17,13 +17,16 @@ export function resolveProviderBaseUrl(provider, settings = {}) {
   if (pid === "custom") {
     return String(settings?.customBaseUrl || "").trim().replace(/\/+$/, "");
   }
+  if (pid === "opencode-go") {
+    return String(settings?.opencodeGoBaseUrl || PROVIDER_REGISTRY["opencode-go"].baseUrl).trim().replace(/\/+$/, "");
+  }
   if (pid === "opencode") {
     return String(settings?.opencodeBaseUrl || PROVIDER_REGISTRY.opencode.baseUrl).trim().replace(/\/+$/, "");
   }
   return PROVIDER_REGISTRY[pid].baseUrl;
 }
 
-export function buildProviderHeaders(provider, apiKey) {
+export function buildProviderHeaders(provider, apiKey, extra = {}) {
   const pid = normalizeProviderId(provider);
   const cleanKey = sanitizeApiKey(apiKey);
   if (pid === "anthropic") {
@@ -41,6 +44,9 @@ export function buildProviderHeaders(provider, apiKey) {
   if (pid === "openrouter") {
     headers["HTTP-Referer"] = "https://docs.google.com";
     headers["X-Title"] = "mana.ai";
+  }
+  if (pid === "opencode-go" || pid === "opencode") {
+    headers["x-opencode-session"] = String(extra?.sessionId || "mana-ai-docs-session").trim() || "mana-ai-docs-session";
   }
   return headers;
 }
@@ -108,7 +114,7 @@ export const ProviderAdapters = {
   resolveProviderBaseUrl,
   buildProviderHeaders,
 
-  async executeOpenAICompatible({ provider = "openai", apiKey, baseUrl, model, prompt, messages, systemDirective, temperature = 0.45 }) {
+  async executeOpenAICompatible({ provider = "openai", apiKey, baseUrl, model, prompt, messages, systemDirective, temperature = 0.45, sessionId = "" }) {
     const pid = normalizeProviderId(provider);
     const meta = getProviderMeta(pid);
     const cleanKey = sanitizeApiKey(apiKey);
@@ -140,7 +146,7 @@ export const ProviderAdapters = {
 
     const response = await fetchWithTimeout(endpoint, {
       method: "POST",
-      headers: buildProviderHeaders(pid, cleanKey),
+      headers: buildProviderHeaders(pid, cleanKey, { sessionId }),
       body: JSON.stringify(payload)
     }, meta.label);
 
@@ -199,7 +205,8 @@ export const ProviderAdapters = {
     const meta = getProviderMeta(pid);
     const cleanKey = sanitizeApiKey(apiKey);
     const fallback = meta.models || [];
-    if (!cleanKey) return fallback;
+    const isPublicOpencodeCatalog = pid === "opencode-go" || pid === "opencode";
+    if (!cleanKey && !isPublicOpencodeCatalog) return fallback;
 
     try {
       if (pid === "gemini") {
@@ -221,19 +228,32 @@ export const ProviderAdapters = {
       if (!resolvedBase) return fallback;
       const headers = pid === "anthropic"
         ? buildProviderHeaders("anthropic", cleanKey)
-        : { Authorization: `Bearer ${cleanKey}` };
+        : (cleanKey ? { Authorization: `Bearer ${cleanKey}` } : {});
       const res = await fetch(`${resolvedBase}/models`, { headers });
       if (!res.ok) return fallback;
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data?.data) ? data.data : [];
-      const live = list.filter((m) => m?.id).map((m) => ({ id: m.id, label: m.name || m.display_name || m.id }));
+      const live = list
+        .filter((m) => {
+          if (!m?.id) return false;
+          if (isPublicOpencodeCatalog) {
+            const type = String(m.type || "").toLowerCase();
+            const rec = String(m.recommended_api || "").toLowerCase();
+            if (type === "embeddings" || rec === "embeddings" || rec === "systemone") return false;
+          }
+          return true;
+        })
+        .map((m) => ({
+          id: m.id,
+          label: pid === "opencode-go" ? `${m.name || m.id} (Go)` : (m.name || m.display_name || m.id)
+        }));
       return live.length > 0 ? live : fallback;
     } catch {
       return fallback;
     }
   },
 
-  async testProviderConnection({ provider = "gemini", apiKey = "", baseUrl = "" }) {
+  async testProviderConnection({ provider = "gemini", apiKey = "", baseUrl = "", model = "" }) {
     const pid = normalizeProviderId(provider);
     const meta = getProviderMeta(pid);
     const cleanKey = sanitizeApiKey(apiKey);
@@ -249,6 +269,24 @@ export const ProviderAdapters = {
 
       const resolvedBase = (baseUrl || resolveProviderBaseUrl(pid)).replace(/\/+$/, "");
       if (!resolvedBase) return { ok: false, error: "Base URL belum diisi." };
+
+      if (pid === "opencode-go" || pid === "opencode") {
+        const res = await fetch(`${resolvedBase}/chat/completions`, {
+          method: "POST",
+          headers: buildProviderHeaders(pid, cleanKey, { sessionId: "mana-ai-key-test" }),
+          body: JSON.stringify({
+            model: model || meta.defaultModel,
+            messages: [{ role: "user", content: "hi" }],
+            max_tokens: 1
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 || res.status === 403 || !res.ok) {
+          return { ok: false, error: data.error?.message || data.message || `HTTP ${res.status}` };
+        }
+        return { ok: true };
+      }
+
       const headers = pid === "anthropic"
         ? buildProviderHeaders("anthropic", cleanKey)
         : { Authorization: `Bearer ${cleanKey}` };

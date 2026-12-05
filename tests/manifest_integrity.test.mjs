@@ -52,6 +52,7 @@ test("manifest.json, sidepanel.html, and content_scripts maintain valid paths an
   assert.ok(inPageJs.includes("Alt+G"));
   assert.ok(inPageJs.includes('data-mode="collaborator"'));
   assert.ok(inPageJs.includes('data-mode="reviewer"'));
+  assert.ok(inPageJs.includes('data-provider="opencode-go"'));
 
   const sidepanelDir = path.dirname(path.join(ROOT, manifest.side_panel.default_path));
   const sidepanelHtml = fs.readFileSync(path.join(ROOT, manifest.side_panel.default_path), "utf8");

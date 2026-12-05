@@ -174,13 +174,30 @@
                   <option value="openrouter::google/gemini-2.5-pro">Gemini 2.5 Pro (OR)</option>
                   <option value="openrouter::deepseek/deepseek-chat-v3-0324">DeepSeek V3 (OR)</option>
                 </optgroup>
-                <optgroup label="OpenCode Zen" data-provider="opencode">
-                  <option value="opencode::deepseek-v4-pro">DeepSeek V4 Pro (OC)</option>
-                  <option value="opencode::deepseek-v4.1-flash">DeepSeek V4.1 Flash (OC)</option>
-                  <option value="opencode::gpt-6.1-sol">GPT-6.1 Sol (OC)</option>
-                  <option value="opencode::claude-sonnet-5.5">Claude Sonnet 5.5 (OC)</option>
-                  <option value="opencode::qwen3.6-plus-free">Qwen 3.6 Plus Free (OC)</option>
-                  <option value="opencode::glm-5.3">GLM-5.3 (OC)</option>
+                <optgroup label="OpenCode Go (Langganan)" data-provider="opencode-go">
+                  <option value="opencode-go::glm-5.4">GLM-5.4 (Go)</option>
+                  <option value="opencode-go::glm-5.3">GLM-5.3 (Go)</option>
+                  <option value="opencode-go::glm-5.3-flash">GLM-5.3-Flash (Go)</option>
+                  <option value="opencode-go::kimi-k3.1-pro">Kimi K3.1 Pro (Go)</option>
+                  <option value="opencode-go::kimi-k3">Kimi K3 (Go)</option>
+                  <option value="opencode-go::deepseek-v4.1-flash">DeepSeek V4.1 Flash (Go)</option>
+                  <option value="opencode-go::deepseek-v4-pro">DeepSeek V4 Pro (Go)</option>
+                  <option value="opencode-go::minimax-m4">MiniMax M4 (Go)</option>
+                  <option value="opencode-go::minimax-m3.1-flash">MiniMax M3.1 Flash (Go)</option>
+                  <option value="opencode-go::qwen4-max">Qwen4 Max (Go)</option>
+                  <option value="opencode-go::qwen3.8-max">Qwen3.8 Max (Go)</option>
+                  <option value="opencode-go::gpt-6-luna">GPT-6 Luna (Go)</option>
+                  <option value="opencode-go::claude-haiku-5-5">Claude Haiku 5.5 (Go)</option>
+                  <option value="opencode-go::gemini-4-argon">Gemini 4 Argon (Go)</option>
+                  <option value="opencode-go::grok-4.7">Grok 4.7 (Go)</option>
+                </optgroup>
+                <optgroup label="OpenCode Zen (Balance)" data-provider="opencode">
+                  <option value="opencode::deepseek-v4-pro">DeepSeek V4 Pro (Zen)</option>
+                  <option value="opencode::deepseek-v4.1-flash">DeepSeek V4.1 Flash (Zen)</option>
+                  <option value="opencode::gpt-6.1-sol">GPT-6.1 Sol (Zen)</option>
+                  <option value="opencode::claude-sonnet-5.5">Claude Sonnet 5.5 (Zen)</option>
+                  <option value="opencode::qwen3.6-plus-free">Qwen 3.6 Plus Free (Zen)</option>
+                  <option value="opencode::glm-5.3">GLM-5.3 (Zen)</option>
                 </optgroup>
                 <optgroup label="Custom Endpoint" data-provider="custom" id="mana-custom-optgroup">
                   <option value="custom::custom-model">Custom Model</option>
@@ -1505,6 +1522,12 @@
             if (chrome.runtime.lastError || !listRes?.success) return;
             appendLiveModelsToSelect(modelSelect, activeProvider, listRes.models, composite);
           });
+          if (activeProvider !== "opencode-go") {
+            chrome.runtime.sendMessage({ type: "LIST_PROVIDER_MODELS", provider: "opencode-go" }, (goRes) => {
+              if (chrome.runtime.lastError || !goRes?.success) return;
+              appendLiveModelsToSelect(modelSelect, "opencode-go", goRes.models, composite);
+            });
+          }
         } catch {}
       });
     } catch {}

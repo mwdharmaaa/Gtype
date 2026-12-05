@@ -3,7 +3,7 @@
  * Central definitions for supported AI providers, endpoints, default models, and composite selection keys.
  */
 
-export const PROVIDER_IDS = ["gemini", "openai", "anthropic", "openrouter", "opencode", "custom"];
+export const PROVIDER_IDS = ["gemini", "openai", "anthropic", "openrouter", "opencode-go", "opencode", "custom"];
 
 export const PROVIDER_REGISTRY = {
   gemini: {
@@ -61,9 +61,34 @@ export const PROVIDER_REGISTRY = {
       { id: "deepseek/deepseek-chat-v3-0324", label: "DeepSeek V3 (OpenRouter)" }
     ]
   },
+  "opencode-go": {
+    id: "opencode-go",
+    label: "OpenCode Go (Langganan)",
+    protocol: "openai_compatible",
+    baseUrl: "https://opencode.ai/zen/go/v1",
+    defaultModel: "glm-5.4",
+    keyPlaceholder: "OpenCode API Key...",
+    models: [
+      { id: "glm-5.4", label: "GLM-5.4 (Go)" },
+      { id: "glm-5.3", label: "GLM-5.3 (Go)" },
+      { id: "glm-5.3-flash", label: "GLM-5.3-Flash (Go)" },
+      { id: "kimi-k3.1-pro", label: "Kimi K3.1 Pro (Go)" },
+      { id: "kimi-k3", label: "Kimi K3 (Go)" },
+      { id: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash (Go)" },
+      { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro (Go)" },
+      { id: "minimax-m4", label: "MiniMax M4 (Go)" },
+      { id: "minimax-m3.1-flash", label: "MiniMax M3.1 Flash (Go)" },
+      { id: "qwen4-max", label: "Qwen4 Max (Go)" },
+      { id: "qwen3.8-max", label: "Qwen3.8 Max (Go)" },
+      { id: "gpt-6-luna", label: "GPT-6 Luna (Go)" },
+      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (Go)" },
+      { id: "gemini-4-argon", label: "Gemini 4 Argon (Go)" },
+      { id: "grok-4.7", label: "Grok 4.7 (Go)" }
+    ]
+  },
   opencode: {
     id: "opencode",
-    label: "OpenCode Zen",
+    label: "OpenCode Zen (Balance)",
     protocol: "openai_compatible",
     baseUrl: "https://opencode.ai/zen/v1",
     defaultModel: "deepseek-v4-pro",

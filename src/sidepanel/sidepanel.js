@@ -232,14 +232,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (fallbackId) sidepanelModelSelect.value = fallbackId;
   }
 
+  let cachedOpencodeGoUrl = settings.opencodeGoBaseUrl || "https://opencode.ai/zen/go/v1";
+  let cachedOpencodeZenUrl = settings.opencodeBaseUrl || "https://opencode.ai/zen/v1";
+
+  function resolveSidepanelKey(pid) {
+    if (cachedApiKeys[pid]) return cachedApiKeys[pid];
+    if (pid === "opencode-go") return cachedApiKeys.opencode || "";
+    if (pid === "opencode") return cachedApiKeys["opencode-go"] || "";
+    return "";
+  }
+
   function refreshProviderSettingsUI(pid, selectedModel) {
     const meta = getProviderMeta(pid);
     if (providerLabelEl) providerLabelEl.textContent = meta.label;
     if (apiKeyInput) {
       apiKeyInput.placeholder = meta.keyPlaceholder || "Masukkan API Key...";
-      apiKeyInput.value = cachedApiKeys[pid] || "";
+      apiKeyInput.value = resolveSidepanelKey(pid);
     }
-    if (opencodeWrap) opencodeWrap.style.display = pid === "opencode" ? "flex" : "none";
+    const isOpencode = pid === "opencode-go" || pid === "opencode";
+    if (opencodeWrap) opencodeWrap.style.display = isOpencode ? "flex" : "none";
+    if (opencodeUrlInput) {
+      opencodeUrlInput.value = pid === "opencode-go" ? cachedOpencodeGoUrl : cachedOpencodeZenUrl;
+      opencodeUrlInput.placeholder = pid === "opencode-go" ? "https://opencode.ai/zen/go/v1" : "https://opencode.ai/zen/v1";
+    }
     if (customWrap) customWrap.style.display = pid === "custom" ? "flex" : "none";
     if (keyStatusEl) keyStatusEl.textContent = "";
     populateSidepanelModels(pid, selectedModel);
@@ -247,11 +262,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
       const baseUrl = pid === "custom"
         ? customUrlInput?.value.trim()
-        : (pid === "opencode" ? opencodeUrlInput?.value.trim() : "");
+        : (isOpencode ? opencodeUrlInput?.value.trim() : "");
       chrome.runtime.sendMessage({
         type: "LIST_PROVIDER_MODELS",
         provider: pid,
-        apiKey: cachedApiKeys[pid] || "",
+        apiKey: resolveSidepanelKey(pid),
         baseUrl
       }, (listRes) => {
         if (chrome.runtime.lastError || !listRes?.success) return;
@@ -263,10 +278,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   if (providerSelect) providerSelect.value = settings.provider || "gemini";
-  if (opencodeUrlInput) opencodeUrlInput.value = settings.opencodeBaseUrl || "https://opencode.ai/zen/v1";
   if (customUrlInput) customUrlInput.value = settings.customBaseUrl || "";
   if (customModelInput) customModelInput.value = settings.customModel || "";
   refreshProviderSettingsUI(settings.provider || "gemini", settings.model);
+
+  if (opencodeUrlInput) {
+    opencodeUrlInput.oninput = () => {
+      if (providerSelect?.value === "opencode-go") cachedOpencodeGoUrl = opencodeUrlInput.value;
+      else if (providerSelect?.value === "opencode") cachedOpencodeZenUrl = opencodeUrlInput.value;
+    };
+  }
 
   if (providerSelect) {
     providerSelect.onchange = () => {
@@ -292,7 +313,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const pid = providerSelect?.value || "gemini";
       const baseUrl = pid === "custom"
         ? customUrlInput?.value.trim()
-        : (pid === "opencode" ? opencodeUrlInput?.value.trim() : "");
+        : (pid === "opencode-go" || pid === "opencode" ? opencodeUrlInput?.value.trim() : "");
       if (keyStatusEl) keyStatusEl.textContent = "Menguji API Key...";
       chrome.runtime.sendMessage({
         type: "TEST_PROVIDER_KEY",
@@ -330,6 +351,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   saveSettingsBtn.onclick = async () => {
     const pid = providerSelect?.value || "gemini";
     if (apiKeyInput) cachedApiKeys[pid] = apiKeyInput.value;
+    if (pid === "opencode-go") cachedOpencodeGoUrl = opencodeUrlInput?.value.trim() || "https://opencode.ai/zen/go/v1";
+    else if (pid === "opencode") cachedOpencodeZenUrl = opencodeUrlInput?.value.trim() || "https://opencode.ai/zen/v1";
     const customModelVal = customModelInput?.value.trim() || "";
     const chosenModel = pid === "custom" && customModelVal
       ? customModelVal
@@ -338,7 +361,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       provider: pid,
       apiKeys: { ...cachedApiKeys },
       apiKey: apiKeyInput?.value || "",
-      opencodeBaseUrl: opencodeUrlInput?.value.trim() || "https://opencode.ai/zen/v1",
+      opencodeGoBaseUrl: cachedOpencodeGoUrl,
+      opencodeBaseUrl: cachedOpencodeZenUrl,
       customBaseUrl: customUrlInput?.value.trim() || "",
       customModel: customModelVal,
       model: chosenModel,

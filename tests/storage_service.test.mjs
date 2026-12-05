@@ -41,6 +41,12 @@ test("StorageService normalizes deprecated Gemini models, persists per-provider 
   assert.equal(afterMulti.apiKeys.openai, "oai-secret");
   assert.equal(afterMulti.apiKeys.opencode, "oc-secret");
 
+  // Switching to opencode-go reuses opencode key automatically if opencode-go key is unset
+  await StorageService.saveSettings({ provider: "opencode-go", model: "glm-5.4" });
+  const afterGo = await StorageService.getSettings();
+  assert.equal(afterGo.provider, "opencode-go");
+  assert.equal(afterGo.apiKey, "oc-secret");
+
   // Fallback to localStorage when chrome.storage is absent
   delete globalThis.chrome;
   const store = new Map([["docs_copilot_settings", JSON.stringify({ model: "gemini-2.0-flash", apiKey: "ls-key" })]]);

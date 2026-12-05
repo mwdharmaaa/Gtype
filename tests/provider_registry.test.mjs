@@ -9,11 +9,13 @@ import {
   decodeModelChoice
 } from "../src/core/provider_registry.js";
 
-test("ProviderRegistry defines all 6 providers including opencode and sanitizes accidental API key wrappers", () => {
-  for (const id of ["gemini", "openai", "anthropic", "openrouter", "opencode", "custom"]) {
+test("ProviderRegistry defines all 7 providers including opencode-go and opencode and sanitizes accidental API key wrappers", () => {
+  for (const id of ["gemini", "openai", "anthropic", "openrouter", "opencode-go", "opencode", "custom"]) {
     assert.ok(PROVIDER_IDS.includes(id));
     assert.ok(PROVIDER_REGISTRY[id]);
   }
+  assert.equal(PROVIDER_REGISTRY["opencode-go"].baseUrl, "https://opencode.ai/zen/go/v1");
+  assert.equal(PROVIDER_REGISTRY["opencode-go"].defaultModel, "glm-5.4");
   assert.equal(PROVIDER_REGISTRY.opencode.baseUrl, "https://opencode.ai/zen/v1");
   assert.equal(PROVIDER_REGISTRY.anthropic.protocol, "anthropic");
 
