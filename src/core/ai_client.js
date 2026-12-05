@@ -1,12 +1,17 @@
 /**
- * Docs Paper Copilot - AI Client
- * Robust API execution for Google Gemini and OpenAI-compatible endpoints.
- * Supports multi-turn conversational discussions and direct autonomous drafting.
+ * mana.ai - AI Client
+ * Unified multi-provider execution for Gemini, OpenAI, Anthropic Claude, OpenRouter, OpenCode Zen, and Custom OpenAI-compatible endpoints.
  */
 
 import { PromptTemplates } from "./prompt_templates.js";
 import { WebResearchService } from "./web_research_service.js";
 import { AgentToolsRunner } from "./agent_tools_runner.js";
+import {
+  normalizeProviderId,
+  sanitizeApiKey,
+  getDefaultModelForProvider
+} from "./provider_registry.js";
+import { ProviderAdapters, resolveProviderBaseUrl } from "./provider_adapters.js";
 import "../shared/attachment_utils.js";
 
 const DEFAULT_TIMEOUT_MS = 75000; // 75 seconds for long-form academic chapters and discussions
@@ -81,9 +86,10 @@ export const AIClient = {
   normalizeGeminiModel,
 
   async listGeminiModels(apiKey) {
-    if (!apiKey) return [];
+    const cleanKey = sanitizeApiKey(apiKey);
+    if (!cleanKey) return [];
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`;
       const res = await fetch(url);
       if (!res || !res.ok) return [];
       const data = await res.json().catch(() => ({}));
@@ -109,7 +115,8 @@ export const AIClient = {
   },
 
   async executeGeminiDetailed({ apiKey, model, prompt, contents, systemDirective, temperature = 0.45, retryDelayMs = 1200, useWebSearch = true, skipPlainRetryOnToolsRejection = false }) {
-    if (!apiKey) {
+    const cleanKey = sanitizeApiKey(apiKey);
+    if (!cleanKey) {
       throw new Error("API Key belum diisi. Masukkan Gemini API Key di tab Pengaturan.");
     }
 
@@ -143,7 +150,7 @@ export const AIClient = {
       triedSet.add(currentModel);
       const maxAttempts = 2;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${apiKey}`;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${encodeURIComponent(cleanKey)}`;
         const payload = {
           contents: contentsPayload,
           generationConfig: {
@@ -220,14 +227,16 @@ export const AIClient = {
               }
             }
 
-            if (response.status === 401 || response.status === 403) {
+            const isInvalidKey = response.status === 401 || response.status === 403 ||
+              (response.status === 400 && /(?:api key not valid|api_key_invalid|key expired)/i.test(lowerMsg));
+            if (isInvalidKey) {
               return { ok: false, fatal: true, error: new Error(`Gemini API Key ditolak (${currentModel}): ${message}`) };
             }
 
             const isQuotaExceeded = response.status === 429 && /(?:quota|billing|exceeded your current quota|free_tier)/i.test(lowerMsg);
             const isHighDemand = response.status === 503 || lowerMsg.includes("high demand") || lowerMsg.includes("spikes in demand") || (response.status === 429 && !isQuotaExceeded);
             if (isHighDemand && attempt < maxAttempts) {
-              console.warn(`[GTyipe] ${currentModel} returned ${response.status} high demand. Retrying in ${retryDelayMs}ms...`);
+              console.warn(`[mana.ai] ${currentModel} returned ${response.status} high demand. Retrying in ${retryDelayMs}ms...`);
               await new Promise(r => setTimeout(r, retryDelayMs * attempt));
               continue;
             }
@@ -253,7 +262,7 @@ export const AIClient = {
             ? new Error("Permintaan timeout: Server AI membutuhkan waktu lebih lama untuk merespons permintaan ini. Silakan coba lagi.")
             : err;
           failures.push({ model: currentModel, status: 0, highDemand: false, message: wrapped.message });
-          console.warn(`[GTyipe] Request to ${currentModel} failed (attempt ${attempt}):`, wrapped.message);
+          console.warn(`[mana.ai] Request to ${currentModel} failed (attempt ${attempt}):`, wrapped.message);
           if (attempt >= maxAttempts) return { ok: false, fatal: false, error: wrapped };
         }
       }
@@ -267,7 +276,7 @@ export const AIClient = {
     }
 
     // Last resort: query live v1beta/models for any active generateContent models not yet tried
-    const liveModels = await this.listGeminiModels(apiKey);
+    const liveModels = await this.listGeminiModels(cleanKey);
     let extraTried = 0;
     for (const live of liveModels) {
       if (triedSet.has(live.id)) continue;
@@ -300,89 +309,53 @@ export const AIClient = {
     throw new Error(primaryFail?.message || "Gagal menghubungi layanan Gemini API.");
   },
 
-  async executeOpenAI({ apiKey, model, prompt, messages, systemDirective, temperature = 0.45 }) {
-    if (!apiKey) {
-      throw new Error("OpenAI API Key belum diisi. Masukkan API Key di tab Pengaturan.");
-    }
-
-    const endpoint = "https://api.openai.com/v1/chat/completions";
-    let formattedMessages = [];
-
-    if (systemDirective) {
-      formattedMessages.push({ role: "system", content: systemDirective });
-    }
-
-    if (messages && Array.isArray(messages) && messages.length > 0) {
-      for (const m of messages) {
-        formattedMessages.push({
-          role: (m.role === "assistant" || m.role === "model") ? "assistant" : "user",
-          content: m.content !== undefined ? m.content : (m.text || "")
-        });
-      }
-    } else if (prompt) {
-      formattedMessages.push({ role: "user", content: prompt });
-    }
-
-    const payload = {
-      model: model || "gpt-4o",
-      messages: formattedMessages,
-      temperature: parseFloat(temperature) || 0.35,
-      max_tokens: 8192
-    };
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => {
-      try {
-        controller.abort(new Error("Batas waktu (timeout) terlampaui. Server OpenAI membutuhkan waktu lebih lama."));
-      } catch {
-        controller.abort();
-      }
-    }, DEFAULT_TIMEOUT_MS);
-
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        const message = errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`;
-        throw new Error(`OpenAI API Error: ${message}`);
-      }
-
-      const data = await response.json();
-      const content = data.choices?.[0]?.message?.content;
-
-      if (!content) {
-        throw new Error("Model OpenAI tidak mengembalikan konten balasan.");
-      }
-
-      return content.trim();
-    } catch (err) {
-      clearTimeout(timeoutId);
-      if (err.name === "AbortError" || (err.message && err.message.toLowerCase().includes("abort"))) {
-        throw new Error("Permintaan timeout: Server OpenAI membutuhkan waktu lebih lama untuk memproses permintaan ini.");
-      }
-      throw err;
-    }
+  async executeOpenAI({ provider = "openai", apiKey, baseUrl, model, prompt, messages, systemDirective, temperature = 0.45 }) {
+    return ProviderAdapters.executeOpenAICompatible({
+      provider,
+      apiKey,
+      baseUrl,
+      model,
+      prompt,
+      messages,
+      systemDirective,
+      temperature
+    });
   },
 
-  async generate(settings, prompt) {
-    let { provider = "gemini", apiKey, model = "gemini-3.8-flash", temperature } = settings;
+  async executeAnthropic({ apiKey, model, prompt, messages, systemDirective, temperature = 0.45 }) {
+    return ProviderAdapters.executeAnthropic({
+      apiKey,
+      model,
+      prompt,
+      messages,
+      systemDirective,
+      temperature
+    });
+  },
+
+  async generate(settings = {}, prompt) {
+    const provider = normalizeProviderId(settings.provider);
+    const apiKey = sanitizeApiKey(settings.apiKeys?.[provider] ?? settings.apiKey ?? "");
+    const temperature = settings.temperature;
+    let model = settings.model || getDefaultModelForProvider(provider, settings.customModel);
 
     if (provider === "gemini") {
       model = normalizeGeminiModel(model);
       return this.executeGemini({ apiKey, model, prompt, temperature });
     }
 
-    return this.executeOpenAI({ apiKey, model, prompt, temperature });
+    if (provider === "anthropic") {
+      return this.executeAnthropic({ apiKey, model, prompt, temperature });
+    }
+
+    return this.executeOpenAI({
+      provider,
+      apiKey,
+      baseUrl: resolveProviderBaseUrl(provider, settings),
+      model,
+      prompt,
+      temperature
+    });
   },
 
   async generateChat(settings, options) {
@@ -391,8 +364,11 @@ export const AIClient = {
     return res.text;
   },
 
-  async generateChatDetailed(settings, { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] }) {
-    let { provider = "gemini", apiKey, model = "gemini-3.8-flash", temperature } = settings;
+  async generateChatDetailed(settings = {}, { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [] }) {
+    const provider = normalizeProviderId(settings.provider);
+    const apiKey = sanitizeApiKey(settings.apiKeys?.[provider] ?? settings.apiKey ?? "");
+    let model = settings.model || getDefaultModelForProvider(provider, settings.customModel);
+    const temperature = settings.temperature;
 
     const systemDirective = PromptTemplates.getSystemDirective(mode, pageProfile);
     const attUtils = globalThis.GTyipeAttachments;
@@ -508,7 +484,7 @@ export const AIClient = {
       return { text: primary.text, grounding: primary.grounding || { queries: [], sources: [] } };
     }
 
-    // OpenAI provider
+    // Non-Gemini providers (Anthropic, OpenAI, OpenRouter, OpenCode Zen, Custom)
     const messages = [];
     if (Array.isArray(history)) {
       for (const item of history) {
@@ -529,10 +505,11 @@ export const AIClient = {
 
     const tempToUse = temperature !== undefined
       ? temperature
-      : (mode === "chat" ? 0.25 : (mode === "discuss" ? 0.4 : 0.2));
+      : (mode === "chat" ? 0.25 : (mode === "discuss" ? 0.4 : 0.35));
 
     let oaiGrounding = { queries: [], sources: [] };
-    if (WebResearchService.shouldSearchWeb(prompt)) {
+    const shouldSearch = WebResearchService.shouldSearchWeb(prompt);
+    if (shouldSearch) {
       const research = await WebResearchService.searchReferences(prompt, pageProfile, history);
       if (research.sources.length > 0) {
         const lastMsg = messages[messages.length - 1];
@@ -546,10 +523,30 @@ export const AIClient = {
           sources: research.sources.map((s) => ({ title: s.title, uri: s.uri }))
         };
       }
+    }
 
+    if (provider === "anthropic") {
+      const text = await this.executeAnthropic({
+        apiKey,
+        model,
+        messages,
+        systemDirective,
+        temperature: tempToUse
+      });
+      return { text, grounding: oaiGrounding };
+    }
+
+    const baseUrl = resolveProviderBaseUrl(provider, settings);
+    const extraHeaders = provider === "openrouter"
+      ? { "HTTP-Referer": "https://docs.google.com", "X-Title": "mana.ai" }
+      : {};
+
+    if (shouldSearch) {
       try {
         const toolResult = await AgentToolsRunner.runOpenAIToolLoop({
           apiKey,
+          baseUrl,
+          extraHeaders,
           model,
           messages,
           systemDirective,
@@ -570,12 +567,14 @@ export const AIClient = {
           };
         }
       } catch (toolErr) {
-        console.warn("[GTyipe] AgentToolsRunner OpenAI fallback triggered:", toolErr.message);
+        console.warn(`[mana.ai] AgentToolsRunner (${provider}) fallback triggered:`, toolErr.message);
       }
     }
 
     const text = await this.executeOpenAI({
+      provider,
       apiKey,
+      baseUrl,
       model,
       messages,
       systemDirective,

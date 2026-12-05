@@ -97,6 +97,17 @@ test("background.js routes PING, GET_ACTIVE_TAB, ASK_GEMINI, REFINE_TEXT, EXECUT
     });
     assert.deepEqual(askOverrideRes, { success: true, text: "chat:gemini-3.8-pro:hi" });
 
+    const askCompositeRes = await new Promise((resolve) => {
+      onMessage({ type: "ASK_GEMINI", prompt: "hi", model: "opencode::deepseek-v4-pro" }, {}, resolve);
+    });
+    assert.deepEqual(askCompositeRes, { success: true, text: "chat:deepseek-v4-pro:hi" });
+
+    const listProviderRes = await new Promise((resolve) => {
+      onMessage({ type: "LIST_PROVIDER_MODELS", provider: "opencode", apiKey: "" }, {}, resolve);
+    });
+    assert.equal(listProviderRes.success, true);
+    assert.ok(listProviderRes.models.some((m) => m.id === "deepseek-v4-pro"));
+
     const getSettingsRes = await new Promise((resolve) => {
       onMessage({ type: "GET_SETTINGS" }, {}, resolve);
     });

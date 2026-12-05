@@ -1,6 +1,6 @@
 /**
- * Docs Paper Copilot - Background Service Worker
- * Manages GTyipe Docs orchestration, multi-turn discussions, and cross-context routing.
+ * mana.ai - Background Service Worker
+ * Manages mana.ai Google Docs orchestration, multi-provider AI routing, and cross-context messaging.
  */
 
 import { StorageService } from "./src/core/storage_service.js";
@@ -8,6 +8,8 @@ import { ChatHistoryStore } from "./src/core/chat_history_store.js";
 import { AIClient } from "./src/core/ai_client.js";
 import { PromptTemplates } from "./src/core/prompt_templates.js";
 import { UiAgentService } from "./src/core/ui_agent_service.js";
+import { decodeModelChoice, normalizeProviderId } from "./src/core/provider_registry.js";
+import { ProviderAdapters } from "./src/core/provider_adapters.js";
 
 chrome.runtime.onInstalled.addListener(() => {
   ChatHistoryStore.migrateIfNeeded().catch((err) => {
@@ -134,7 +136,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const settings = await StorageService.getSettings();
-        const models = await AIClient.listGeminiModels(settings.apiKey);
+        const models = await AIClient.listGeminiModels(settings.apiKeys?.gemini || settings.apiKey);
         sendResponse({ success: true, models });
       } catch (err) {
         sendResponse({ success: false, models: [], error: err.message });
@@ -143,14 +145,58 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "LIST_PROVIDER_MODELS") {
+    (async () => {
+      try {
+        const settings = await StorageService.getSettings();
+        const pid = normalizeProviderId(message.provider || settings.provider);
+        const key = message.apiKey !== undefined ? message.apiKey : (settings.apiKeys?.[pid] || "");
+        const models = await ProviderAdapters.listProviderModels({
+          provider: pid,
+          apiKey: key,
+          baseUrl: message.baseUrl || (pid === "custom" ? settings.customBaseUrl : (pid === "opencode" ? settings.opencodeBaseUrl : ""))
+        });
+        sendResponse({ success: true, provider: pid, models });
+      } catch (err) {
+        sendResponse({ success: false, models: [], error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "TEST_PROVIDER_KEY") {
+    (async () => {
+      try {
+        const settings = await StorageService.getSettings();
+        const pid = normalizeProviderId(message.provider || settings.provider);
+        const key = message.apiKey !== undefined ? message.apiKey : (settings.apiKeys?.[pid] || "");
+        const res = await ProviderAdapters.testProviderConnection({
+          provider: pid,
+          apiKey: key,
+          baseUrl: message.baseUrl || (pid === "custom" ? settings.customBaseUrl : (pid === "opencode" ? settings.opencodeBaseUrl : ""))
+        });
+        sendResponse(res);
+      } catch (err) {
+        sendResponse({ ok: false, error: err.message });
+      }
+    })();
+    return true;
+  }
+
   if (message.type === "EXECUTE_AGENT_PROMPT" || message.type === "ASK_GEMINI") {
     (async () => {
       try {
-        const { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [], model } = message;
+        const { prompt, history = [], mode = "discuss", selectedContext = "", pageProfile = null, attachments = [], model, provider } = message;
         const baseSettings = await StorageService.getSettings();
-        const settings = (model && typeof model === "string")
-          ? { ...baseSettings, model }
-          : baseSettings;
+        let settings = { ...baseSettings };
+        if (model && typeof model === "string") {
+          const decoded = decodeModelChoice(model, provider || baseSettings.provider);
+          settings.provider = provider ? normalizeProviderId(provider) : decoded.provider;
+          settings.model = decoded.model;
+        } else if (provider && typeof provider === "string") {
+          settings.provider = normalizeProviderId(provider);
+        }
+        settings.apiKey = settings.apiKeys?.[settings.provider] ?? settings.apiKey ?? "";
         AIClient._lastGrounding = null;
         const text = await AIClient.generateChat(settings, {
           prompt,

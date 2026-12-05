@@ -158,8 +158,10 @@ async function discoverLiveGeminiModels(apiKey) {
   }
 }
 
+import { sanitizeApiKey } from "./provider_registry.js";
+
 async function postGeminiStep(apiKey, modelName, payload) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(sanitizeApiKey(apiKey))}`;
   const reqPayload = { ...payload };
   let res = await fetch(endpoint, {
     method: "POST",
@@ -281,8 +283,9 @@ export const AgentToolsRunner = {
     return { text: "", grounding: { queries: tracker.queries, sources: tracker.sources } };
   },
 
-  async runOpenAIToolLoop({ apiKey, model = "gpt-4o", messages = [], systemDirective = "", temperature = 0.35, maxSteps = 4 }) {
-    const endpoint = "https://api.openai.com/v1/chat/completions";
+  async runOpenAIToolLoop({ apiKey, model = "gpt-4o", baseUrl = "https://api.openai.com/v1", extraHeaders = {}, messages = [], systemDirective = "", temperature = 0.35, maxSteps = 4 }) {
+    const cleanBase = String(baseUrl || "https://api.openai.com/v1").trim().replace(/\/+$/, "");
+    const endpoint = /\/chat\/completions$/i.test(cleanBase) ? cleanBase : `${cleanBase}/chat/completions`;
     const loopMessages = [];
     if (systemDirective) loopMessages.push({ role: "system", content: systemDirective });
     for (const m of messages) loopMessages.push(m);
@@ -298,7 +301,7 @@ export const AgentToolsRunner = {
 
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sanitizeApiKey(apiKey)}`, ...extraHeaders },
         body: JSON.stringify(payload)
       });
       if (!res.ok) {
