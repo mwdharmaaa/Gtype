@@ -1398,6 +1398,227 @@
   border-color: #8ab4f8;
 }
 
+.mana-gear-btn {
+  padding: 4px 6px;
+  margin-left: 2px;
+}
+
+.mana-template-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mana-template-btn {
+  background-color: #202124;
+  border: 1px solid #3c4043;
+  color: #e3e3e3;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mana-template-btn:hover {
+  background-color: #2c2d30;
+  border-color: #8e9196;
+}
+
+.mana-template-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 310px;
+  max-height: 320px;
+  overflow-y: auto;
+  background-color: #1e1f20;
+  border: 1px solid #3c4043;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  z-index: 99999;
+  padding: 6px;
+}
+
+.mana-template-menu-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: #9aa0a6;
+  padding: 6px 8px;
+  border-bottom: 1px solid #2d2f31;
+  margin-bottom: 4px;
+}
+
+.mana-template-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 8px;
+  cursor: pointer;
+  color: #e3e3e3;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mana-template-item:hover {
+  background-color: #2a2b2e;
+  border-color: #444746;
+}
+
+.mana-template-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mana-template-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.mana-template-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 9999px;
+  background-color: #2d2f31;
+  color: #c4c7c5;
+}
+
+.mana-template-desc {
+  font-size: 11px;
+  color: #9aa0a6;
+  line-height: 1.35;
+}
+
+.mana-settings-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mana-settings-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.mana-settings-dialog {
+  position: relative;
+  width: 440px;
+  max-width: 92%;
+  background: #1e1f20;
+  border: 1px solid #3c4043;
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+  color: #e3e3e3;
+  overflow: hidden;
+}
+
+.mana-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid #2d2f31;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mana-settings-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mana-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mana-field label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #c4c7c5;
+}
+
+.mana-key-row {
+  display: flex;
+  gap: 6px;
+}
+
+.mana-input,
+.mana-select {
+  width: 100%;
+  background: #131314;
+  border: 1px solid #3c4043;
+  border-radius: 8px;
+  color: #e3e3e3;
+  font-size: 12px;
+  padding: 8px 10px;
+}
+
+.mana-field-hint {
+  font-size: 11px;
+  color: #9aa0a6;
+}
+
+.mana-modal-status {
+  font-size: 11px;
+  color: #c4c7c5;
+  min-height: 16px;
+}
+
+.mana-settings-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid #2d2f31;
+}
+
+.mana-sec-btn {
+  background: #282a2c;
+  border: 1px solid #444746;
+  color: #e3e3e3;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 6px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mana-sec-btn:hover {
+  background: #333537;
+}
+
+.mana-primary-btn {
+  background: #e3e3e3;
+  border: 1px solid #e3e3e3;
+  color: #131314;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.mana-primary-btn:hover {
+  background: #ffffff;
+}
+
 /* ==========================================================================
    PERMANENT SUPPRESSION: Google Docs Spell & Grammar Checkup Surface / Popups
    Menonaktifkan dan menyembunyikan total popup saran "Ejaan dan tata bahasa",

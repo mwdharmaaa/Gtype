@@ -1,5 +1,5 @@
 /**
- * Docs Paper Copilot - Text Diff Viewer
+ * mana.ai - Text Diff Viewer
  * Lightweight token-level comparison between original and revised text.
  */
 

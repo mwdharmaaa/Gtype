@@ -42,6 +42,16 @@ test("manifest.json, sidepanel.html, and content_scripts maintain valid paths an
   assert.ok(idx("src/content/learner/typography_detector.js") < idx("src/content/page_learner.js"));
   assert.ok(idx("src/content/learner/full_text_collector.js") < idx("src/content/page_learner.js"));
   assert.ok(idx("src/shared/response_parser.js") < idx("src/content/in_page_agent.js"));
+  assert.ok(idx("src/shared/prompt_template_library.js") < idx("src/content/agent/template_picker_ui.js"));
+  assert.ok(idx("src/content/agent/template_picker_ui.js") < idx("src/content/in_page_agent.js"));
+  assert.ok(idx("src/content/agent/provider_settings_modal.js") < idx("src/content/in_page_agent.js"));
+
+  assert.equal(manifest.name, "mana.ai");
+  const inPageJs = fs.readFileSync(path.join(ROOT, "src/content/in_page_agent.js"), "utf8");
+  assert.ok(inPageJs.includes("ask mana"));
+  assert.ok(inPageJs.includes("Alt+G"));
+  assert.ok(inPageJs.includes('data-mode="collaborator"'));
+  assert.ok(inPageJs.includes('data-mode="reviewer"'));
 
   const sidepanelDir = path.dirname(path.join(ROOT, manifest.side_panel.default_path));
   const sidepanelHtml = fs.readFileSync(path.join(ROOT, manifest.side_panel.default_path), "utf8");

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "GTyipe",
+  "name": "mana.ai",
   "version": "2.0.0",
-  "description": "Ask Gemini side panel and in-document assistant for Google Docs with autonomous real-time typing into your document.",
+  "description": "ask mana - Multi-provider AI writing collaborator and autonomous Google Docs assistant (Gemini, OpenAI, Claude, OpenRouter, OpenCode Zen).",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -34,7 +34,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "GTyipe for Google Docs",
+    "default_title": "mana.ai for Google Docs",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -68,6 +68,7 @@
         "src/shared/chat_edit_utils.js",
         "src/shared/chat_history_utils.js",
         "src/shared/response_parser.js",
+        "src/shared/prompt_template_library.js",
         "src/content/ui/docs_ui_scanner.js",
         "src/content/ui/docs_ui_driver.js",
         "src/content/typer/editor_bridge.js",
@@ -92,6 +93,8 @@
         "src/content/docs_observer.js",
         "src/content/docs_bridge.js",
         "src/content/agent/session_history_ui.js",
+        "src/content/agent/template_picker_ui.js",
+        "src/content/agent/provider_settings_modal.js",
         "src/content/in_page_agent.js"
       ],
       "run_at": "document_idle"

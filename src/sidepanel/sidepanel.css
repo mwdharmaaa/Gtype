@@ -1,5 +1,5 @@
 /**
- * Docs Paper Copilot - Side Panel Styles
+ * mana.ai - Side Panel Styles
  * Google Workspace Material dark aesthetic.
  * Strictly zero emojis and pure monochrome grayscale (black, white, gray).
  */
@@ -1261,4 +1261,119 @@ input:focus, select:focus {
 
 .gemini-source-link:hover {
   border-color: #8ab4f8;
+}
+
+.key-input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.key-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sec-inline-btn {
+  background-color: var(--btn-sec-bg);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sec-inline-btn:hover {
+  background-color: var(--btn-sec-hover);
+  color: var(--text-primary);
+}
+
+.setting-key-status {
+  font-size: 11px;
+  color: var(--text-muted);
+  min-height: 14px;
+}
+
+.mode-switcher-bar {
+  flex-wrap: wrap;
+}
+
+.mode-tab-btn {
+  padding: 5px 6px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.sp-template-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sp-template-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 280px;
+  max-height: 280px;
+  overflow-y: auto;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  z-index: 200;
+  padding: 6px;
+}
+
+.mana-template-menu-head {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 4px;
+}
+
+.mana-template-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mana-template-item:hover {
+  background-color: var(--bg-card-hover);
+  border-color: var(--border-hover);
+}
+
+.mana-template-item-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mana-template-title {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mana-template-badge {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background-color: var(--btn-sec-bg);
+  color: var(--text-secondary);
+}
+
+.mana-template-desc {
+  font-size: 10px;
+  color: var(--text-muted);
 }

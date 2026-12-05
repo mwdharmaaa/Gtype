@@ -1,5 +1,5 @@
 /**
- * Docs Paper Copilot - Gemini Response Card Component
+ * mana.ai - AI Response Card Component
  * Strictly zero emojis and pure monochrome styling.
  * Parses and separates discussion commentary from clean document drafts.
  */
@@ -36,7 +36,13 @@ export function renderGeminiCard(rawText, speed, onStatus, mode = "discuss", onO
     parseResponseDraft(rawText, { allowHeuristicDraft: mode !== "chat" });
   const modeBadgeText = hasFormatActions && !hasDraft
     ? "Rekayasa Format"
-    : (hasDraft ? "Draf Dokumen Siap" : (mode === "chat" ? "Diskusi Murni" : (mode === "discuss" ? "Diskusi" : "Draf Dokumen")));
+    : (hasDraft
+      ? "Draf Dokumen Siap"
+      : (mode === "chat"
+        ? "Diskusi Murni"
+        : (mode === "collaborator"
+          ? "Penulis Pro"
+          : (mode === "reviewer" ? "Reviewer" : (mode === "discuss" ? "Diskusi" : "Draf Dokumen")))));
 
   let formatPlanHtml = "";
   if (hasFormatActions && formatPlan) {

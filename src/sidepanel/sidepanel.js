@@ -1,10 +1,11 @@
 /**
- * Docs Paper Copilot - Side Panel Controller
- * Handles interactive discussions, multi-turn memory, and autonomous typing.
+ * mana.ai - Side Panel Controller
+ * Handles multi-provider AI discussions, Penulis Pro / Reviewer modes, template pasting, and autonomous typing.
  * Strictly zero emojis and pure monochrome workflow.
  */
 
 import { StorageService } from "../core/storage_service.js";
+import { getProviderMeta, getDefaultModelForProvider } from "../core/provider_registry.js";
 import { ActionHandlers } from "./action_handlers.js";
 import { renderGeminiCard, parseResponseDraft } from "./gemini_card.js";
 
@@ -26,8 +27,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   const pageProfileSummary = document.getElementById("page-profile-summary");
   const relearnSidepanelBtn = document.getElementById("btn-relearn-sidepanel");
   const btnModeChat = document.getElementById("btn-mode-chat");
+  const btnModeCollaborator = document.getElementById("btn-mode-collaborator");
   const btnModeDiscuss = document.getElementById("btn-mode-discuss");
   const btnModeWrite = document.getElementById("btn-mode-write");
+  const btnModeReviewer = document.getElementById("btn-mode-reviewer");
+  const templateBtn = document.getElementById("btn-sp-template");
+  const templateMenu = document.getElementById("sp-template-menu");
   const docHealthScore = document.getElementById("doc-health-score");
   const btnToggleHealth = document.getElementById("btn-toggle-health-drawer");
   const docHealthDrawer = document.getElementById("doc-health-drawer");
@@ -147,14 +152,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   function setMode(mode) {
     currentMode = mode;
     btnModeChat?.classList.toggle("active", mode === "chat");
+    btnModeCollaborator?.classList.toggle("active", mode === "collaborator");
     btnModeDiscuss?.classList.toggle("active", mode === "discuss");
     btnModeWrite?.classList.toggle("active", mode === "write");
+    btnModeReviewer?.classList.toggle("active", mode === "reviewer");
     if (mode === "chat") {
       promptInput.placeholder = "Tanya jawab isi dokumen atau diskusikan argumen (hanya diskusi)...";
-      footerStatus.textContent = "Mode Diskusi Murni aktif. GTyipe menjawab pertanyaan sesuai isi dokumen tanpa membuat draf.";
+      footerStatus.textContent = "Mode Diskusi Murni aktif. mana.ai menjawab pertanyaan sesuai isi dokumen tanpa membuat draf.";
+    } else if (mode === "collaborator") {
+      promptInput.placeholder = "Ceritakan ide atau topik kamu - kita bahas kerangka & logikanya dulu...";
+      footerStatus.textContent = "Mode Penulis Pro aktif: bedah ide, koreksi logika & klarifikasi sebelum mengetik.";
+    } else if (mode === "reviewer") {
+      promptInput.placeholder = "Minta audit kritis logika, konsistensi antar-bab, atau PUEBI...";
+      footerStatus.textContent = "Mode Reviewer aktif: audit tajam & saran perbaikan tanpa menimpa dokumen.";
     } else if (mode === "discuss") {
       promptInput.placeholder = "Ajak diskusi, minta saran penulisan, atau buat draf...";
-      footerStatus.textContent = "Mode Asisten Draf aktif. GTyipe mengingat riwayat percakapan.";
+      footerStatus.textContent = "Mode Tulis & Format aktif. mana.ai mengingat riwayat percakapan.";
     } else {
       promptInput.placeholder = "Instruksikan draf yang ingin diketik ke dokumen...";
       footerStatus.textContent = "Mode Tulis Langsung aktif. Fokus pada pembuatan draf dokumen.";
@@ -162,41 +175,152 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   if (btnModeChat) btnModeChat.onclick = () => setMode("chat");
+  if (btnModeCollaborator) btnModeCollaborator.onclick = () => setMode("collaborator");
   btnModeDiscuss.onclick = () => setMode("discuss");
   btnModeWrite.onclick = () => setMode("write");
+  if (btnModeReviewer) btnModeReviewer.onclick = () => setMode("reviewer");
 
-  // Load Settings
+  globalThis.ManaTemplatePickerUI?.attachTemplatePicker?.({
+    buttonEl: templateBtn,
+    menuEl: templateMenu,
+    textareaEl: promptInput,
+    onStatus: (msg) => { footerStatus.textContent = msg; }
+  });
+
+  // Load Settings (Multi-Provider + Per-Provider API Keys)
   const settings = await StorageService.getSettings();
+  const providerSelect = document.getElementById("setting-provider");
+  const providerLabelEl = document.getElementById("setting-provider-label");
+  const apiKeyInput = document.getElementById("setting-apikey");
+  const toggleKeyBtn = document.getElementById("btn-toggle-apikey");
+  const testKeyBtn = document.getElementById("btn-test-apikey");
+  const keyStatusEl = document.getElementById("setting-key-status");
+  const opencodeWrap = document.getElementById("setting-opencode-wrap");
+  const opencodeUrlInput = document.getElementById("setting-opencode-url");
+  const customWrap = document.getElementById("setting-custom-wrap");
+  const customUrlInput = document.getElementById("setting-custom-url");
+  const customModelInput = document.getElementById("setting-custom-model");
   const sidepanelModelSelect = document.getElementById("setting-model");
-  document.getElementById("setting-apikey").value = settings.apiKey || "";
-  if (sidepanelModelSelect) {
-    sidepanelModelSelect.value = settings.model || "gemini-3.8-flash";
+
+  const cachedApiKeys = { ...(settings.apiKeys || {}) };
+  if (settings.apiKey && settings.provider && !cachedApiKeys[settings.provider]) {
+    cachedApiKeys[settings.provider] = settings.apiKey;
+  }
+
+  function populateSidepanelModels(pid, selectedModel, liveModels = null) {
+    if (!sidepanelModelSelect) return;
+    const meta = getProviderMeta(pid);
+    const list = Array.isArray(liveModels) && liveModels.length > 0 ? liveModels : (meta.models || []);
+    sidepanelModelSelect.innerHTML = "";
+    const seen = new Set();
+    for (const m of list) {
+      if (!m?.id || seen.has(m.id)) continue;
+      if (pid === "gemini" && /(?:gemini-1\.|gemini-2\.|gemini-3\.0|gemini-3\.5-flash$)/i.test(m.id)) continue;
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.label || m.id;
+      sidepanelModelSelect.appendChild(opt);
+      seen.add(m.id);
+    }
+    const fallbackId = selectedModel || getDefaultModelForProvider(pid, customModelInput?.value);
+    if (fallbackId && !seen.has(fallbackId)) {
+      const opt = document.createElement("option");
+      opt.value = fallbackId;
+      opt.textContent = fallbackId;
+      sidepanelModelSelect.appendChild(opt);
+    }
+    if (fallbackId) sidepanelModelSelect.value = fallbackId;
+  }
+
+  function refreshProviderSettingsUI(pid, selectedModel) {
+    const meta = getProviderMeta(pid);
+    if (providerLabelEl) providerLabelEl.textContent = meta.label;
+    if (apiKeyInput) {
+      apiKeyInput.placeholder = meta.keyPlaceholder || "Masukkan API Key...";
+      apiKeyInput.value = cachedApiKeys[pid] || "";
+    }
+    if (opencodeWrap) opencodeWrap.style.display = pid === "opencode" ? "flex" : "none";
+    if (customWrap) customWrap.style.display = pid === "custom" ? "flex" : "none";
+    if (keyStatusEl) keyStatusEl.textContent = "";
+    populateSidepanelModels(pid, selectedModel);
+
     if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-      chrome.runtime.sendMessage({ type: "LIST_GEMINI_MODELS" }, (listRes) => {
-        if (chrome.runtime.lastError || !listRes?.success || !Array.isArray(listRes.models)) return;
-        const existing = new Set(Array.from(sidepanelModelSelect.options).map((o) => o.value));
-        for (const m of listRes.models) {
-          if (!m?.id || existing.has(m.id)) continue;
-          if (/(?:gemini-1\.|gemini-2\.|gemini-3\.0|gemini-3\.5-flash$)/i.test(m.id)) continue;
-          const opt = document.createElement("option");
-          opt.value = m.id;
-          opt.textContent = m.label || m.id;
-          sidepanelModelSelect.appendChild(opt);
-          existing.add(m.id);
-        }
-        if (settings.model && existing.has(settings.model)) {
-          sidepanelModelSelect.value = settings.model;
+      const baseUrl = pid === "custom"
+        ? customUrlInput?.value.trim()
+        : (pid === "opencode" ? opencodeUrlInput?.value.trim() : "");
+      chrome.runtime.sendMessage({
+        type: "LIST_PROVIDER_MODELS",
+        provider: pid,
+        apiKey: cachedApiKeys[pid] || "",
+        baseUrl
+      }, (listRes) => {
+        if (chrome.runtime.lastError || !listRes?.success) return;
+        if (providerSelect?.value === pid) {
+          populateSidepanelModels(pid, sidepanelModelSelect?.value || selectedModel, listRes.models);
         }
       });
     }
+  }
+
+  if (providerSelect) providerSelect.value = settings.provider || "gemini";
+  if (opencodeUrlInput) opencodeUrlInput.value = settings.opencodeBaseUrl || "https://opencode.ai/zen/v1";
+  if (customUrlInput) customUrlInput.value = settings.customBaseUrl || "";
+  if (customModelInput) customModelInput.value = settings.customModel || "";
+  refreshProviderSettingsUI(settings.provider || "gemini", settings.model);
+
+  if (providerSelect) {
+    providerSelect.onchange = () => {
+      const pid = providerSelect.value;
+      refreshProviderSettingsUI(pid, getDefaultModelForProvider(pid, customModelInput?.value));
+    };
+  }
+  if (apiKeyInput) {
+    apiKeyInput.oninput = () => {
+      const pid = providerSelect?.value || "gemini";
+      cachedApiKeys[pid] = apiKeyInput.value;
+    };
+  }
+  if (toggleKeyBtn && apiKeyInput) {
+    toggleKeyBtn.onclick = () => {
+      const isHidden = apiKeyInput.type === "password";
+      apiKeyInput.type = isHidden ? "text" : "password";
+      toggleKeyBtn.textContent = isHidden ? "Sembunyi" : "Lihat";
+    };
+  }
+  if (testKeyBtn) {
+    testKeyBtn.onclick = () => {
+      const pid = providerSelect?.value || "gemini";
+      const baseUrl = pid === "custom"
+        ? customUrlInput?.value.trim()
+        : (pid === "opencode" ? opencodeUrlInput?.value.trim() : "");
+      if (keyStatusEl) keyStatusEl.textContent = "Menguji API Key...";
+      chrome.runtime.sendMessage({
+        type: "TEST_PROVIDER_KEY",
+        provider: pid,
+        apiKey: apiKeyInput?.value || "",
+        baseUrl
+      }, (res) => {
+        if (chrome.runtime.lastError) {
+          if (keyStatusEl) keyStatusEl.textContent = `Gagal: ${chrome.runtime.lastError.message}`;
+          return;
+        }
+        if (keyStatusEl) {
+          keyStatusEl.textContent = res?.ok
+            ? "Terhubung! API Key valid."
+            : `Ditolak: ${res?.error || "API Key tidak valid."}`;
+        }
+      });
+    };
   }
   document.getElementById("setting-speed").value = settings.speed !== undefined ? String(settings.speed) : "0";
 
   if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && changes.model?.newValue) {
-        const sel = document.getElementById("setting-model");
-        if (sel) sel.value = changes.model.newValue;
+      if (area === "local" && (changes.model?.newValue || changes.provider?.newValue)) {
+        const nextPid = changes.provider?.newValue || providerSelect?.value || "gemini";
+        const nextModel = changes.model?.newValue || sidepanelModelSelect?.value;
+        if (providerSelect) providerSelect.value = nextPid;
+        populateSidepanelModels(nextPid, nextModel);
       }
     });
   }
@@ -204,13 +328,24 @@ document.addEventListener("DOMContentLoaded", async () => {
   openSettingsBtn.onclick = () => settingsDrawer.style.display = "flex";
   closeSettingsBtn.onclick = () => settingsDrawer.style.display = "none";
   saveSettingsBtn.onclick = async () => {
+    const pid = providerSelect?.value || "gemini";
+    if (apiKeyInput) cachedApiKeys[pid] = apiKeyInput.value;
+    const customModelVal = customModelInput?.value.trim() || "";
+    const chosenModel = pid === "custom" && customModelVal
+      ? customModelVal
+      : (sidepanelModelSelect?.value || getDefaultModelForProvider(pid, customModelVal));
     await StorageService.saveSettings({
-      apiKey: document.getElementById("setting-apikey").value.trim(),
-      model: document.getElementById("setting-model").value,
+      provider: pid,
+      apiKeys: { ...cachedApiKeys },
+      apiKey: apiKeyInput?.value || "",
+      opencodeBaseUrl: opencodeUrlInput?.value.trim() || "https://opencode.ai/zen/v1",
+      customBaseUrl: customUrlInput?.value.trim() || "",
+      customModel: customModelVal,
+      model: chosenModel,
       speed: document.getElementById("setting-speed").value
     });
     settingsDrawer.style.display = "none";
-    footerStatus.textContent = "Pengaturan tersimpan.";
+    footerStatus.textContent = "Pengaturan provider & API Key mana.ai tersimpan.";
   };
 
   // Dokter Dokumen: Health UI Controller
@@ -539,8 +674,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const activeModeLabel = currentMode === "chat"
       ? "Berdiskusi"
-      : (currentMode === "discuss" ? "Mendiskusikan" : "Menulis draf");
-    footerStatus.textContent = `GTyipe sedang memproses (${activeModeLabel})...`;
+      : (currentMode === "collaborator"
+        ? "Penulis Pro"
+        : (currentMode === "reviewer"
+          ? "Reviewer"
+          : (currentMode === "discuss" ? "Mendiskusikan" : "Menulis draf")));
+    footerStatus.textContent = `mana.ai sedang memproses (${activeModeLabel})...`;
     sendBtn.disabled = true;
 
     try {
@@ -548,7 +687,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         footerStatus.textContent = "Memindai seluruh halaman dokumen...";
         const fullProfile = await ActionHandlers.fetchPageProfile(true, true);
         if (fullProfile) currentPageProfile = fullProfile;
-        footerStatus.textContent = `GTyipe sedang memproses (${activeModeLabel})...`;
+        footerStatus.textContent = `mana.ai sedang memproses (${activeModeLabel})...`;
       }
 
       const apiHistory = globalThis.GTyipeChatHistory?.buildApiHistory

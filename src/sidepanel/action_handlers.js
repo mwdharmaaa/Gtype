@@ -1,5 +1,5 @@
 /**
- * Docs Paper Copilot - Action Handlers
+ * mana.ai - Action Handlers
  * Bridges Side Panel UI with Chrome background worker and active Docs tab.
  */
 
@@ -191,7 +191,7 @@ export const ActionHandlers = {
         if (chrome.runtime.lastError) {
           reject(new Error(chrome.runtime.lastError.message));
         } else if (!res?.success) {
-          reject(new Error(res?.error || "Gagal memproses permintaan GTyipe."));
+          reject(new Error(res?.error || "Gagal memproses permintaan mana.ai."));
         } else {
           this._lastGrounding = res.grounding || null;
           resolve(res.text);

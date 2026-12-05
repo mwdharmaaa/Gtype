@@ -1,9 +1,8 @@
 /**
- * Docs Paper Copilot - Gemini Web Experience in Google Docs
- * Embedded wide-screen Gemini Web interface with left-corner dock navigation,
- * multi-turn conversation memory, academic markdown rendering, and
- * autonomous typing into Google Docs complying with strict typography protocols.
- * Zero emojis, pure monochrome & Gemini Dark theme.
+ * mana.ai - Embedded AI Workspace in Google Docs
+ * Wide-screen multi-provider AI assistant with bottom-right "ask mana" dock (Alt+G),
+ * Penulis Pro collaborator mode, Reviewer audit mode, Prompt Templates, and autonomous Docs typing.
+ * Zero emojis and pure monochrome dark theme.
  */
 
 (function initGeminiWebExtension() {
@@ -117,12 +116,12 @@
   const root = document.createElement("div");
   root.id = "docs-gemini-agent-root";
   root.innerHTML = `
-    <!-- Bottom-Right Floating Dock Navigation (Gemini) -->
-    <div id="gemini-dock-nav" class="gemini-dock-nav" title="Buka Gemini Docs (Alt+G)">
+    <!-- Bottom-Right Floating Dock Navigation (ask mana) -->
+    <div id="gemini-dock-nav" class="gemini-dock-nav" title="Buka mana.ai (Alt+G)">
       <svg class="gemini-dock-sparkle" viewBox="0 0 24 24" fill="currentColor">
         <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
       </svg>
-      <span class="gemini-dock-title">Gemini</span>
+      <span class="gemini-dock-title">ask mana</span>
       <span id="gemini-dock-status" class="gemini-dock-status-text"></span>
       <button type="button" id="gemini-dock-control-btn" class="gemini-dock-action-btn" style="display: none;" title="Hentikan / Lanjutkan Pengetikan">
         <span id="gemini-dock-control-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></span>
@@ -150,14 +149,49 @@
               <svg class="gemini-brand-sparkle" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
               </svg>
-              <span class="gemini-brand-title">Gemini</span>
-              <select id="gemini-model-select" class="gemini-model-select" aria-label="Pilih model Gemini" title="Ganti model AI Gemini">
-                <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
-                <option value="gemini-3.8-pro">Gemini 3.8 Pro</option>
-                <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
-                <option value="gemini-4-carbon">Gemini 4 Carbon</option>
-                <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+              <span class="gemini-brand-title">mana.ai</span>
+              <select id="gemini-model-select" class="gemini-model-select" aria-label="Pilih provider dan model AI" title="Pilih Provider & Model AI">
+                <optgroup label="Google Gemini" data-provider="gemini">
+                  <option value="gemini::gemini-3.8-flash">Gemini 3.8 Flash</option>
+                  <option value="gemini::gemini-3.8-pro">Gemini 3.8 Pro</option>
+                  <option value="gemini::gemini-4-hydrogen">Gemini 4 Hydrogen</option>
+                  <option value="gemini::gemini-4-carbon">Gemini 4 Carbon</option>
+                  <option value="gemini::gemini-3.6-flash">Gemini 3.6 Flash</option>
+                </optgroup>
+                <optgroup label="OpenAI" data-provider="openai">
+                  <option value="openai::gpt-4o">GPT-4o</option>
+                  <option value="openai::gpt-4.1">GPT-4.1</option>
+                  <option value="openai::o3-mini">o3-mini</option>
+                </optgroup>
+                <optgroup label="Anthropic Claude" data-provider="anthropic">
+                  <option value="anthropic::claude-sonnet-4-5">Claude Sonnet 4.5</option>
+                  <option value="anthropic::claude-3-7-sonnet-latest">Claude 3.7 Sonnet</option>
+                  <option value="anthropic::claude-3-5-haiku-latest">Claude 3.5 Haiku</option>
+                </optgroup>
+                <optgroup label="OpenRouter" data-provider="openrouter">
+                  <option value="openrouter::anthropic/claude-sonnet-4">Claude Sonnet 4 (OR)</option>
+                  <option value="openrouter::openai/gpt-4o">GPT-4o (OR)</option>
+                  <option value="openrouter::google/gemini-2.5-pro">Gemini 2.5 Pro (OR)</option>
+                  <option value="openrouter::deepseek/deepseek-chat-v3-0324">DeepSeek V3 (OR)</option>
+                </optgroup>
+                <optgroup label="OpenCode Zen" data-provider="opencode">
+                  <option value="opencode::deepseek-v4-pro">DeepSeek V4 Pro (OC)</option>
+                  <option value="opencode::deepseek-v4.1-flash">DeepSeek V4.1 Flash (OC)</option>
+                  <option value="opencode::gpt-6.1-sol">GPT-6.1 Sol (OC)</option>
+                  <option value="opencode::claude-sonnet-5.5">Claude Sonnet 5.5 (OC)</option>
+                  <option value="opencode::qwen3.6-plus-free">Qwen 3.6 Plus Free (OC)</option>
+                  <option value="opencode::glm-5.3">GLM-5.3 (OC)</option>
+                </optgroup>
+                <optgroup label="Custom Endpoint" data-provider="custom" id="mana-custom-optgroup">
+                  <option value="custom::custom-model">Custom Model</option>
+                </optgroup>
               </select>
+              <button type="button" id="mana-open-settings-btn" class="gemini-icon-btn mana-gear-btn" title="Pengaturan Provider & API Key">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+              </button>
             </div>
           </div>
 
@@ -315,9 +349,15 @@
                     <span id="gemini-status-text">Siap membantu penulisan dokumen</span>
                   </div>
                   <div class="gemini-input-actions-right">
+                    <div class="mana-template-anchor">
+                      <button type="button" id="mana-template-btn" class="mana-template-btn" title="Tempel template prompt ke board ketik">Template</button>
+                      <div id="mana-template-menu" class="mana-template-menu" style="display: none;"></div>
+                    </div>
                     <div class="gemini-mode-toggle" role="tablist" aria-label="Mode Asisten">
-                      <button type="button" id="gemini-mode-chat" class="gemini-mode-pill" data-mode="chat" title="Mode tanya jawab dan diskusi isi dokumen tanpa membuat draf otomatis">Mode Diskusi</button>
+                      <button type="button" id="gemini-mode-chat" class="gemini-mode-pill" data-mode="chat" title="Mode tanya jawab dan diskusi isi dokumen tanpa membuat draf otomatis">Diskusi</button>
+                      <button type="button" id="mana-mode-collaborator" class="gemini-mode-pill" data-mode="collaborator" title="Kolaborator ahli: bedah ide, koreksi logika, diskusi kerangka sebelum mengetik draf">Penulis Pro</button>
                       <button type="button" id="gemini-mode-draft" class="gemini-mode-pill active" data-mode="discuss" title="Asisten penulisan draf dan rekayasa format Google Docs">Tulis & Format</button>
+                      <button type="button" id="mana-mode-reviewer" class="gemini-mode-pill" data-mode="reviewer" title="Audit kritis logika, konsistensi antar-bab, dan PUEBI tanpa menimpa dokumen">Reviewer</button>
                     </div>
                     <button type="button" id="gemini-attach-btn" class="gemini-attach-button" title="Lampirkan foto atau dokumen (PNG, JPG, PDF, DOCX, TXT, CSV)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
@@ -394,34 +434,73 @@
   const inputDropzone = document.getElementById("gemini-input-dropzone");
   const statusText = document.getElementById("gemini-status-text");
   const btnModeChat = document.getElementById("gemini-mode-chat");
+  const btnModeCollaborator = document.getElementById("mana-mode-collaborator");
   const btnModeDraft = document.getElementById("gemini-mode-draft");
+  const btnModeReviewer = document.getElementById("mana-mode-reviewer");
   const modelSelect = document.getElementById("gemini-model-select");
+  const openSettingsBtn = document.getElementById("mana-open-settings-btn");
+  const templateBtn = document.getElementById("mana-template-btn");
+  const templateMenu = document.getElementById("mana-template-menu");
 
   // ==========================================================================
   // State Management
   // ==========================================================================
   let isWindowOpen = false;
   let isSplitMode = false;
-  let overlayMode = "discuss"; // "chat" | "discuss"
+  let overlayMode = "discuss"; // "chat" | "collaborator" | "discuss" | "reviewer"
   let activePageProfile = null;
   let chatHistory = []; // [{ role: "user" | "model", text: string, attachments?: array }]
   let pendingAttachments = [];
   let isTypingInProgress = false;
 
+  const VALID_OVERLAY_MODES = new Set(["chat", "collaborator", "discuss", "reviewer"]);
+
   function setOverlayMode(mode) {
-    overlayMode = mode === "chat" ? "chat" : "discuss";
+    overlayMode = VALID_OVERLAY_MODES.has(mode) ? mode : "discuss";
     btnModeChat?.classList.toggle("active", overlayMode === "chat");
+    btnModeCollaborator?.classList.toggle("active", overlayMode === "collaborator");
     btnModeDraft?.classList.toggle("active", overlayMode === "discuss");
+    btnModeReviewer?.classList.toggle("active", overlayMode === "reviewer");
     if (overlayMode === "chat") {
       textareaInput.placeholder = "Diskusikan isi dokumen, tanya argumen, atau cek daftar pustaka (hanya diskusi)...";
       statusText.textContent = "Mode Diskusi aktif: tanya jawab sesuai isi dokumen tanpa membuat draf.";
+    } else if (overlayMode === "collaborator") {
+      textareaInput.placeholder = "Ceritakan ide, topik, atau instruksi kamu - kita bedah kerangka & sudut pandangnya dulu...";
+      statusText.textContent = "Mode Penulis Pro aktif: analisis mendalam, koreksi logika & klarifikasi sebelum mengetik.";
+    } else if (overlayMode === "reviewer") {
+      textareaInput.placeholder = "Minta audit kritis logika, konsistensi antar-bab, atau PUEBI naskah aktif...";
+      statusText.textContent = "Mode Reviewer aktif: audit tajam & saran perbaikan tanpa menimpa dokumen.";
     } else {
       textareaInput.placeholder = "Tanya apa saja, minta draf bab, atau lampirkan foto/dokumen...";
       statusText.textContent = "Mode Tulis & Format aktif. Siap menyusun draf dan memformat Docs.";
     }
   }
   if (btnModeChat) btnModeChat.onclick = () => setOverlayMode("chat");
+  if (btnModeCollaborator) btnModeCollaborator.onclick = () => setOverlayMode("collaborator");
   if (btnModeDraft) btnModeDraft.onclick = () => setOverlayMode("discuss");
+  if (btnModeReviewer) btnModeReviewer.onclick = () => setOverlayMode("reviewer");
+
+  window.ManaTemplatePickerUI?.attachTemplatePicker?.({
+    buttonEl: templateBtn,
+    menuEl: templateMenu,
+    textareaEl: textareaInput,
+    onAfterPaste: () => autoResizeTextarea(),
+    onStatus: (msg) => { statusText.textContent = msg; }
+  });
+
+  const providerModalCtrl = window.ManaProviderSettingsModal?.createSettingsModal?.({
+    hostEl: windowEl,
+    onSaved: () => {
+      syncActiveModelSelect();
+      statusText.textContent = "Pengaturan provider & API Key mana.ai tersimpan.";
+    }
+  });
+  if (openSettingsBtn && providerModalCtrl) {
+    openSettingsBtn.onclick = (e) => {
+      e.stopPropagation();
+      providerModalCtrl.open();
+    };
+  }
 
   function renderPendingOverlayAttachments() {
     if (!attachChipsEl) return;
@@ -470,7 +549,7 @@
       }
       pendingAttachments = utils.validateAttachmentBatch(pendingAttachments, processed);
       renderPendingOverlayAttachments();
-      statusText.textContent = `${pendingAttachments.length} lampiran siap dikirim ke Gemini.`;
+      statusText.textContent = `${pendingAttachments.length} lampiran siap dikirim ke mana.ai.`;
     } catch (err) {
       statusText.textContent = `Lampiran gagal: ${err.message}`;
     }
@@ -1055,7 +1134,7 @@
       const actionsEl = document.createElement("div");
       actionsEl.className = "gemini-actions-toolbar";
 
-      if (renderMode !== "chat" || hasDraft) {
+      if (hasDraft || renderMode === "discuss" || renderMode === "write") {
         const btnType = document.createElement("button");
         btnType.type = "button";
         btnType.className = "gemini-action-btn-type";
@@ -1124,7 +1203,7 @@
       };
 
       actionsEl.appendChild(btnCopy);
-      if (renderMode !== "chat" || hasDraft) {
+      if (hasDraft || renderMode === "discuss" || renderMode === "write") {
         actionsEl.appendChild(btnInsert);
       }
       bubble.appendChild(actionsEl);
@@ -1151,7 +1230,7 @@
       return;
     }
     chatHistory = session.messages.map((m) => ({ ...m }));
-    if (session.mode === "chat" || session.mode === "discuss") {
+    if (VALID_OVERLAY_MODES.has(session.mode)) {
       setOverlayMode(session.mode);
     }
     for (const msg of chatHistory) {
@@ -1215,7 +1294,7 @@
       autoResizeTextarea();
     }
     sendBtn.disabled = true;
-    statusText.textContent = "Gemini sedang menganalisis dokumen & menyusun jawaban...";
+    statusText.textContent = "mana.ai sedang menganalisis dokumen & menyusun jawaban...";
 
     const collector = window.GTyipeFullTextCollector;
     const selected = getSelectedDocText();
@@ -1234,8 +1313,8 @@
         }
       });
       statusText.textContent = activeMode === "chat"
-        ? "Gemini sedang membaca seluruh dokumen & menjawab pertanyaanmu..."
-        : "Gemini sedang menganalisis seluruh dokumen & menyusun jawaban...";
+        ? "mana.ai sedang membaca seluruh dokumen & menjawab pertanyaanmu..."
+        : "mana.ai sedang menganalisis seluruh dokumen & menyusun jawaban...";
     }
     activePageProfile = profile;
     updateLearnedPageProfile(false);
@@ -1298,6 +1377,15 @@
             ? `Mode Diskusi: jawaban siap beserta ${srcCount} sumber web terverifikasi.`
             : "Mode Diskusi: jawaban siap. Lanjutkan tanya jawab atau pindah ke 'Tulis & Format'.";
           return;
+        }
+        if (activeMode === "collaborator" || activeMode === "reviewer") {
+          const parsedMeta = parseResponseDraft(reply, { allowHeuristicDraft: false });
+          if (!parsedMeta.hasDraft) {
+            statusText.textContent = activeMode === "collaborator"
+              ? "Mode Penulis Pro: silakan jawab klarifikasi atau setujui kerangka untuk mulai menulis draf."
+              : "Mode Reviewer: audit selesai. Beri instruksi revisi bila ingin diterapkan ke dokumen.";
+            return;
+          }
         }
 
         const parsed = parseResponseDraft(reply, { allowHeuristicDraft: true });
@@ -1368,17 +1456,21 @@
     statusText.textContent = "Seluruh riwayat chat telah dibersihkan.";
   };
 
-  function appendLiveModelsToSelect(selectEl, models, selectedValue) {
+  function appendLiveModelsToSelect(selectEl, providerId, models, selectedValue) {
     if (!selectEl || !Array.isArray(models) || models.length === 0) return;
+    const pid = providerId || "gemini";
+    const group = selectEl.querySelector(`optgroup[data-provider="${pid}"]`) || selectEl;
     const existing = new Set(Array.from(selectEl.options).map((o) => o.value));
     for (const m of models) {
-      if (!m?.id || existing.has(m.id)) continue;
-      if (/(?:gemini-1\.|gemini-2\.|gemini-3\.0|gemini-3\.5-flash$)/i.test(m.id)) continue;
+      if (!m?.id) continue;
+      if (pid === "gemini" && /(?:gemini-1\.|gemini-2\.|gemini-3\.0|gemini-3\.5-flash$)/i.test(m.id)) continue;
+      const val = `${pid}::${m.id}`;
+      if (existing.has(val)) continue;
       const opt = document.createElement("option");
-      opt.value = m.id;
+      opt.value = val;
       opt.textContent = m.label || m.id;
-      selectEl.appendChild(opt);
-      existing.add(m.id);
+      group.appendChild(opt);
+      existing.add(val);
     }
     if (selectedValue && existing.has(selectedValue)) {
       selectEl.value = selectedValue;
@@ -1390,15 +1482,28 @@
     try {
       chrome.runtime.sendMessage({ type: "GET_SETTINGS" }, (res) => {
         if (chrome.runtime.lastError || !res?.success) return;
-        const activeVal = res.settings?.model || "gemini-3.8-flash";
-        if (Array.from(modelSelect.options).some((o) => o.value === activeVal)) {
-          modelSelect.value = activeVal;
+        const settings = res.settings || {};
+        const activeProvider = settings.provider || "gemini";
+        const activeModel = settings.model || "gemini-3.8-flash";
+        const customGroup = document.getElementById("mana-custom-optgroup");
+        if (customGroup && settings.customModel) {
+          const customOpt = customGroup.querySelector("option");
+          if (customOpt) {
+            customOpt.value = `custom::${settings.customModel}`;
+            customOpt.textContent = `${settings.customModel} (Custom)`;
+          }
+        }
+        const composite = `${activeProvider}::${activeModel}`;
+        if (!Array.from(modelSelect.options).some((o) => o.value === composite)) {
+          appendLiveModelsToSelect(modelSelect, activeProvider, [{ id: activeModel, label: activeModel }], composite);
+        } else {
+          modelSelect.value = composite;
         }
         if (!chrome.runtime?.id) return;
         try {
-          chrome.runtime.sendMessage({ type: "LIST_GEMINI_MODELS" }, (listRes) => {
+          chrome.runtime.sendMessage({ type: "LIST_PROVIDER_MODELS", provider: activeProvider }, (listRes) => {
             if (chrome.runtime.lastError || !listRes?.success) return;
-            appendLiveModelsToSelect(modelSelect, listRes.models, activeVal);
+            appendLiveModelsToSelect(modelSelect, activeProvider, listRes.models, composite);
           });
         } catch {}
       });
@@ -1407,12 +1512,18 @@
 
   if (modelSelect) {
     modelSelect.onchange = () => {
-      const nextModel = modelSelect.value;
+      const rawVal = modelSelect.value;
+      const sep = rawVal.indexOf("::");
+      const nextProvider = sep > 0 ? rawVal.slice(0, sep) : "gemini";
+      const nextModel = sep > 0 ? rawVal.slice(sep + 2) : rawVal;
       const label = modelSelect.options[modelSelect.selectedIndex]?.text || nextModel;
       statusText.textContent = `Model aktif diubah ke ${label}.`;
       if (typeof chrome !== "undefined" && chrome.runtime?.id && chrome.runtime?.sendMessage) {
         try {
-          chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { model: nextModel } }, () => {
+          chrome.runtime.sendMessage({
+            type: "SAVE_SETTINGS",
+            settings: { provider: nextProvider, model: nextModel }
+          }, () => {
             void chrome.runtime.lastError;
           });
         } catch {}
@@ -1423,16 +1534,13 @@
   if (typeof chrome !== "undefined" && chrome.runtime?.id && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (!chrome?.runtime?.id) return;
-      if (area === "local" && changes.model?.newValue && modelSelect) {
-        const m = changes.model.newValue;
-        if (Array.from(modelSelect.options).some((o) => o.value === m)) {
-          modelSelect.value = m;
-        }
+      if (area === "local" && (changes.model?.newValue || changes.provider?.newValue) && modelSelect) {
+        syncActiveModelSelect();
       }
-      if (area === "local" && changes.gtype_chat_sessions_v1?.newValue) {
+      if (area === "local" && (changes.gtype_chat_sessions_v1?.newValue || changes.mana_chat_sessions_v1?.newValue)) {
         sessionCtrl?.syncFromStorage(
-          changes.gtype_chat_sessions_v1.newValue,
-          changes.gtype_active_session_by_doc_v1?.newValue
+          changes.mana_chat_sessions_v1?.newValue || changes.gtype_chat_sessions_v1?.newValue,
+          changes.mana_active_session_by_doc_v1?.newValue || changes.gtype_active_session_by_doc_v1?.newValue
         );
       }
     });
